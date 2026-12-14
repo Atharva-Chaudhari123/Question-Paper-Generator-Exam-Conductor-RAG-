@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentTeacherId } from "@/lib/auth-context";
 import { applyWorkspaceChatInstruction } from "@/lib/generator";
+import { ensureMissingEmbeddings } from "@/lib/rag";
 import {
   addChatMessage,
   getChunksForDocuments,
   getQuestionPaperById,
+  listChatMessages,
   saveQuestionPaperUpdate,
 } from "@/lib/repositories";
 
@@ -28,6 +30,9 @@ export async function POST(
       );
     }
 
+    // Load prior conversation history BEFORE appending current turn
+    const history = listChatMessages(teacherId, id);
+
     const userMsg = addChatMessage({
       paperId: id,
       teacherId,
@@ -35,24 +40,35 @@ export async function POST(
       content: message.trim(),
     });
 
-    const chunks = getChunksForDocuments(
+    await ensureMissingEmbeddings(
       teacherId,
       record.config.documentIds?.length ? record.config.documentIds : undefined
     );
+
+    let chunks = getChunksForDocuments(
+      teacherId,
+      record.config.documentIds?.length ? record.config.documentIds : undefined
+    );
+    if (chunks.length === 0) {
+      chunks = getChunksForDocuments(teacherId);
+    }
 
     const result = await applyWorkspaceChatInstruction({
       paper: record.paper,
       config: record.config,
       instruction: message.trim(),
+      history,
       chunks,
     });
 
-    const updatedPaper = saveQuestionPaperUpdate({
-      teacherId,
-      paperId: id,
-      paper: result.updatedPaper,
-      status: record.status === "Approved" ? "Under Review" : record.status,
-    });
+    const updatedPaper = result.updatedPaper
+      ? saveQuestionPaperUpdate({
+          teacherId,
+          paperId: id,
+          paper: result.updatedPaper,
+          status: record.status === "Approved" ? "Under Review" : record.status,
+        })
+      : record;
 
     const assistantMsg = addChatMessage({
       paperId: id,

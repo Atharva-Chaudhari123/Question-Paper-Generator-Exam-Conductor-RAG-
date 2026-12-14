@@ -92,36 +92,42 @@ export async function generateStructuredJSON<T>(
   let lastError: unknown = null;
 
   for (const model of candidates) {
-    try {
-      const response = await client.models.generateContent({
-        model,
-        contents: userPrompt,
-        config: {
-          systemInstruction: systemPrompt,
-          responseMimeType: "application/json",
-          temperature: 0.35,
-          httpOptions: { timeout: 22000 },
-        },
-      });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const response = await client.models.generateContent({
+          model,
+          contents: userPrompt,
+          config: {
+            systemInstruction: systemPrompt,
+            responseMimeType: "application/json",
+            temperature: 0.35,
+            httpOptions: { timeout: 25000 },
+          },
+        });
 
-      const text = response.text?.trim();
-      if (!text) {
-        throw new Error(`Model ${model} returned an empty response.`);
+        const text = response.text?.trim();
+        if (!text) {
+          throw new Error(`Model ${model} returned an empty response.`);
+        }
+
+        const cleaned = text
+          .replace(/^```json\s*/i, "")
+          .replace(/^```\s*/i, "")
+          .replace(/```\s*$/i, "")
+          .trim();
+
+        const parsed = JSON.parse(cleaned) as T;
+        return { data: parsed, model };
+      } catch (err) {
+        lastError = err;
+        const msg = err instanceof Error ? err.message : String(err);
+        console.warn(`[Gemini model=${model} attempt=${attempt + 1} failed]`, msg.slice(0, 220));
+        if (attempt === 0 && (msg.includes("503") || msg.includes("UNAVAILABLE"))) {
+          await new Promise((r) => setTimeout(r, 1200));
+          continue;
+        }
+        break;
       }
-
-      const cleaned = text
-        .replace(/^```json\s*/i, "")
-        .replace(/^```\s*/i, "")
-        .replace(/```\s*$/i, "")
-        .trim();
-
-      const parsed = JSON.parse(cleaned) as T;
-      return { data: parsed, model };
-    } catch (err) {
-      lastError = err;
-      const msg = err instanceof Error ? err.message : String(err);
-      console.warn(`[Gemini model=${model} failed]`, msg);
-      // Only try next candidate if model isn't found/supported or transient JSON error
     }
   }
 

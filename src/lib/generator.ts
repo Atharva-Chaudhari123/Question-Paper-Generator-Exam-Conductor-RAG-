@@ -7,6 +7,7 @@ import {
 import { rankChunksForQuery, retrieveChunksForBlueprint } from "./rag";
 import {
   BloomLevel,
+  ChatMessageRecord,
   DifficultyLevel,
   DocumentChunk,
   PaperSection,
@@ -739,69 +740,236 @@ export async function applyWorkspaceChatInstruction(params: {
   paper: QuestionPaperContent;
   config: QuestionPaperConfig;
   instruction: string;
+  history?: ChatMessageRecord[];
   chunks: Array<DocumentChunk & { documentTitle: string }>;
 }): Promise<{
   assistantReply: string;
-  appliedSummary: string;
-  updatedPaper: QuestionPaperContent;
+  appliedSummary: string | null;
+  updatedPaper: QuestionPaperContent | null;
 }> {
-  const { paper, config, instruction, chunks } = params;
+  const { paper, config, instruction, history = [], chunks } = params;
+
+  const recentTurns = history.slice(-14);
+  const recentContextTerms = recentTurns
+    .slice(-4)
+    .map((m) => m.content)
+    .join(" ");
+
   const retrieved = await rankChunksForQuery(
-    `${instruction} ${config.subject} ${config.units.join(" ")}`,
+    `${instruction} ${recentContextTerms} ${config.subject} ${config.units.join(" ")}`,
     chunks,
-    8
+    10
   );
+
+  // Build crisp paper configuration summary for complete situational awareness
+  const sectionBlueprintSummary = config.sectionBlueprints
+    .map(
+      (s, i) =>
+        `  ${i + 1}. "${s.title}" — ${s.questionType}, ${s.questionCount} question(s) × ${s.marksPerQuestion} mark(s) = ${s.questionCount * s.marksPerQuestion} marks`
+    )
+    .join("\n");
+
+  const actualSectionSummary = paper.sections
+    .map((s) => {
+      const sum = s.questions.reduce((acc, q) => acc + (Number(q.marks) || 0), 0);
+      return `  - "${s.title}" (${s.questionType}): ${s.questions.length} question(s), ${sum} marks total`;
+    })
+    .join("\n");
+
+  const conversationTranscript =
+    recentTurns.length > 0
+      ? recentTurns
+          .map(
+            (m) =>
+              `${m.role === "user" ? "TEACHER" : "ASSISTANT"}: ${m.content}${
+                m.appliedSummary ? ` [Canvas Action: ${m.appliedSummary}]` : ""
+              }`
+          )
+          .join("\n\n")
+      : "No prior messages yet in this workspace session.";
+
+  // Compact paper representation (strips bulky sourceRefs) so Gemini responds in <2s
+  const compactSections = paper.sections.map((sec, sIdx) => ({
+    sectionIndex: sIdx,
+    title: sec.title,
+    questionType: sec.questionType,
+    marksPerQuestion: sec.marksPerQuestion,
+    questions: sec.questions.map((q) => ({
+      questionNumber: q.questionNumber,
+      type: q.type,
+      marks: q.marks,
+      difficulty: q.difficulty,
+      bloomLevel: q.bloomLevel,
+      unitOrTopic: q.unitOrTopic,
+      courseOutcome: q.courseOutcome,
+      programOutcomes: q.programOutcomes,
+      text: q.text,
+      options: q.options,
+      correctAnswer: q.correctAnswer,
+    })),
+  }));
 
   if (hasGeminiKey()) {
     try {
-      const passages = retrieved
-        .map(
-          (c, i) =>
-            `[PASSAGE ${i + 1} | DocId: ${c.documentId} | Title: "${c.documentTitle}" | Chunk: ${c.chunkIndex}]\n${c.content}`
-        )
-        .join("\n\n");
+      const passages =
+        retrieved.length > 0
+          ? retrieved
+              .map(
+                (c, i) =>
+                  `[PASSAGE ${i + 1} | DocId: ${c.documentId} | Title: "${c.documentTitle}" | Chunk: ${c.chunkIndex} | Unit: ${c.unitHint || "General"}]\n${c.content}`
+              )
+              .join("\n\n")
+          : "No study material passages available.";
 
       const systemPrompt = `You are the AI Co-Author inside the Question Paper Generation Workspace.
-The teacher will give a natural-language instruction to modify the current question paper JSON.
-Return valid JSON:
+You have FULL memory of the ongoing conversation with the teacher, full knowledge of the configured paper blueprint (sections, marks per section, total marks, duration, difficulty targets, Bloom's Taxonomy, and syllabus units), every question currently on the paper, and retrieved study material passages.
+
+Return valid JSON matching this compact patch schema (DO NOT repeat unchanged questions!):
 {
-  "assistantReply": "Concise, helpful explanation of what you changed and why",
-  "appliedSummary": "Short 5-10 word summary badge of the canvas update",
-  "updatedPaper": <FULL QuestionPaperContent JSON object with your modifications applied>
+  "assistantReply": "Helpful conversational response referencing prior messages when relevant, knowing exact sections/marks, and explaining any changes.",
+  "appliedSummary": "Short 5-10 word summary badge of the canvas update, or null if no edits made",
+  "operations": [
+    // Leave [] if the teacher only asked a question/suggestion/discussion!
+    // Supported operations:
+    // { "action": "replace_question", "questionNumber": number, "question": { "text": string, "marks"?: number, "difficulty": "Easy|Medium|Hard", "bloomLevel": "Remember|Understand|Apply|Analyze|Evaluate|Create", "unitOrTopic": string, "courseOutcome"?: string, "programOutcomes"?: string, "options"?: string[], "correctAnswer"?: string, "markingGuidance"?: string } }
+    // { "action": "add_question", "sectionIndex": number, "question": { "text": string, "type"?: "MCQ|Short Answer|Long Answer|Case Study", "marks"?: number, "difficulty": "Easy|Medium|Hard", "bloomLevel": "Remember|Understand|Apply|Analyze|Evaluate|Create", "unitOrTopic": string, "courseOutcome"?: string, "programOutcomes"?: string, "options"?: string[], "correctAnswer"?: string, "markingGuidance"?: string } }
+    // { "action": "remove_question", "questionNumber": number }
+    // { "action": "update_instructions", "generalInstructions": string[] }
+  ]
 }
+
 RULES:
-- Preserve existing question IDs for unchanged questions.
-- Any modified or newly added question must have "approved": false and "needsReview": true.
-- Keep sequential questionNumber values across sections.
-- Ensure MCQs always have 4 options and a valid correctAnswer.`;
+1. CONVERSATION MEMORY: Use CONVERSATION HISTORY to answer questions about earlier turns and resolve follow-ups (e.g., "apply your suggestion to Q2", "make that harder").
+2. WHEN TO EDIT VS DISCUSS:
+   - Return "operations": [] and "appliedSummary": null if the teacher is only asking a question, asking about sections/marks, or requesting suggestions without asking to apply them yet.
+   - Return specific "operations" when the teacher asks to modify, replace, add, remove, or update questions or instructions.
+3. For MCQs, always provide 4 distinct options and a valid correctAnswer matching one option.`;
 
-      const userPrompt = `TEACHER INSTRUCTION:
+      const userPrompt = `QUESTION PAPER CONFIGURATION (TEACHER'S BLUEPRINT):
+- Title: ${config.title}
+- Subject: ${config.subject} (${config.subjectCode || "N/A"})
+- Exam: ${config.examName} | Set: ${config.setLabel} | Duration: ${config.durationMinutes} mins
+- Target Total Marks: ${config.totalMarks} | Target Question Count: ${config.questionCount}
+- Difficulty Target (%): Easy=${config.difficultyDistribution.Easy}%, Medium=${config.difficultyDistribution.Medium}%, Hard=${config.difficultyDistribution.Hard}%
+- Bloom's Taxonomy Enabled: ${config.bloomEnabled} (Levels: ${config.bloomLevels.join(", ") || "All"})
+- Configured Units/Topics: ${config.units.join(", ") || "All"}
+- Original Additional Instructions: ${config.additionalInstructions || "None"}
+- Configured Section Blueprints:
+${sectionBlueprintSummary}
+
+CURRENT PAPER SECTIONS & QUESTIONS:
+${JSON.stringify({ generalInstructions: paper.generalInstructions, sections: compactSections }, null, 2)}
+
+CONVERSATION HISTORY (OLDEST TO NEWEST):
+${conversationTranscript}
+
+NEW TEACHER MESSAGE:
 "${instruction}"
-
-CURRENT PAPER JSON:
-${JSON.stringify(paper, null, 2)}
 
 RETRIEVED STUDY MATERIAL PASSAGES:
 ${passages}`;
 
+      type PatchOp =
+        | { action: "replace_question"; questionNumber: number; question: Partial<QuestionItem> }
+        | { action: "add_question"; sectionIndex: number; question: Partial<QuestionItem> }
+        | { action: "remove_question"; questionNumber: number }
+        | { action: "update_instructions"; generalInstructions: string[] };
+
       const { data } = await generateStructuredJSON<{
         assistantReply: string;
-        appliedSummary: string;
-        updatedPaper: QuestionPaperContent;
+        appliedSummary?: string | null;
+        operations?: PatchOp[];
       }>(systemPrompt, userPrompt);
 
-      if (data?.updatedPaper?.sections) {
+      const ops = Array.isArray(data.operations) ? data.operations : [];
+      if (ops.length > 0) {
+        const nextPaper: QuestionPaperContent = JSON.parse(JSON.stringify(paper));
+
+        for (const op of ops) {
+          if (op.action === "replace_question" && op.question) {
+            for (const sec of nextPaper.sections) {
+              sec.questions = sec.questions.map((q) => {
+                if (q.questionNumber !== op.questionNumber) return q;
+                const nextBloom = (op.question.bloomLevel as BloomLevel) || q.bloomLevel;
+                const nextUnit = op.question.unitOrTopic || q.unitOrTopic;
+                return {
+                  ...q,
+                  text: op.question.text || q.text,
+                  marks: op.question.marks ?? q.marks,
+                  difficulty: (op.question.difficulty as DifficultyLevel) || q.difficulty,
+                  bloomLevel: nextBloom,
+                  unitOrTopic: nextUnit,
+                  courseOutcome: op.question.courseOutcome || inferCourseOutcome(nextUnit, q.questionNumber),
+                  programOutcomes: op.question.programOutcomes || inferProgramOutcomes(nextBloom),
+                  options:
+                    q.type === "MCQ"
+                      ? op.question.options?.slice(0, 4) || q.options
+                      : undefined,
+                  correctAnswer:
+                    q.type === "MCQ"
+                      ? op.question.correctAnswer || op.question.options?.[0] || q.correctAnswer
+                      : undefined,
+                  markingGuidance: op.question.markingGuidance || q.markingGuidance,
+                  approved: false,
+                  needsReview: true,
+                  reviewNote: "Updated via AI Workspace Chat",
+                };
+              });
+            }
+          } else if (op.action === "add_question" && op.question) {
+            const targetSec =
+              nextPaper.sections[op.sectionIndex] || nextPaper.sections[0];
+            if (targetSec) {
+              const qType = (op.question.type as QuestionType) || targetSec.questionType;
+              const bloom = (op.question.bloomLevel as BloomLevel) || "Understand";
+              const unit = op.question.unitOrTopic || config.units[0] || config.subject;
+              targetSec.questions.push({
+                id: uid("q"),
+                questionNumber: targetSec.questions.length + 1,
+                text: op.question.text || `Discuss ${unit}.`,
+                type: qType,
+                marks: op.question.marks ?? targetSec.marksPerQuestion,
+                difficulty: (op.question.difficulty as DifficultyLevel) || "Medium",
+                bloomLevel: bloom,
+                unitOrTopic: unit,
+                courseOutcome: op.question.courseOutcome || inferCourseOutcome(unit, targetSec.questions.length),
+                programOutcomes: op.question.programOutcomes || inferProgramOutcomes(bloom),
+                options: qType === "MCQ" ? op.question.options?.slice(0, 4) : undefined,
+                correctAnswer: qType === "MCQ" ? op.question.correctAnswer : undefined,
+                markingGuidance: op.question.markingGuidance || "Award marks for accurate conceptual points.",
+                sourceRefs: [],
+                approved: false,
+                needsReview: true,
+                reviewNote: "Added via AI Workspace Chat",
+              });
+            }
+          } else if (op.action === "remove_question") {
+            for (const sec of nextPaper.sections) {
+              sec.questions = sec.questions.filter(
+                (q) => q.questionNumber !== op.questionNumber
+              );
+            }
+          } else if (
+            op.action === "update_instructions" &&
+            Array.isArray(op.generalInstructions)
+          ) {
+            nextPaper.generalInstructions = op.generalInstructions;
+          }
+        }
+
+        nextPaper.sections = normalizeQuestionNumbers(nextPaper.sections);
         return {
           assistantReply: data.assistantReply,
           appliedSummary: data.appliedSummary || "Updated question paper via AI",
-          updatedPaper: {
-            ...data.updatedPaper,
-            header: {
-              ...paper.header,
-              ...(data.updatedPaper.header || {}),
-            },
-            sections: normalizeQuestionNumbers(data.updatedPaper.sections),
-          },
+          updatedPaper: nextPaper,
+        };
+      }
+
+      if (data?.assistantReply) {
+        return {
+          assistantReply: data.assistantReply,
+          appliedSummary: null,
+          updatedPaper: null,
         };
       }
     } catch (err) {
@@ -817,10 +985,17 @@ ${passages}`;
   const qMatch = lower.match(/\b(?:q|question)\s*(\d+)\b/);
   const targetQNum = qMatch ? Number(qMatch[1]) : null;
 
-  // 1. Difficulty change on specific question
+  // 1. Difficulty / replacement change on specific question
   if (
     targetQNum &&
-    (lower.includes("hard") || lower.includes("easy") || lower.includes("medium") || lower.includes("replace") || lower.includes("regenerate"))
+    (lower.includes("hard") ||
+      lower.includes("easy") ||
+      lower.includes("medium") ||
+      lower.includes("replace") ||
+      lower.includes("regenerate") ||
+      lower.includes("apply") ||
+      lower.includes("change") ||
+      lower.includes("update"))
   ) {
     const flat = nextPaper.sections.flatMap((s) => s.questions);
     const found = flat.find((q) => q.questionNumber === targetQNum);
@@ -930,6 +1105,30 @@ ${passages}`;
       assistantReply: `Adjusted ${changed} question(s) upward in difficulty and Bloom's cognitive level. Consider clicking Regenerate on the flagged items if you want deeper analytical stems.`,
       appliedSummary: `Elevated difficulty on ${changed} question(s)`,
       updatedPaper: nextPaper,
+    };
+  }
+
+  // 5. Conversational question about paper structure / sections / marks / previous turns
+  if (
+    lower.includes("how many") ||
+    lower.includes("section") ||
+    lower.includes("summary") ||
+    lower.includes("marks") ||
+    lower.includes("what did i") ||
+    lower.includes("previous") ||
+    lower.startsWith("what ") ||
+    lower.startsWith("why ") ||
+    lower.endsWith("?")
+  ) {
+    const prevUserMsgs = recentTurns.filter((m) => m.role === "user").slice(-3);
+    const prevNote =
+      prevUserMsgs.length > 0
+        ? `\n\nRecent requests in this session: ${prevUserMsgs.map((m) => `"${m.content}"`).join(", ")}.`
+        : "";
+    return {
+      assistantReply: `This paper (**${config.title}**, ${config.subject}) is configured for **${config.totalMarks} marks** across **${paper.sections.length} section(s)** (${config.durationMinutes} mins):\n${actualSectionSummary}${prevNote}`,
+      appliedSummary: null,
+      updatedPaper: null,
     };
   }
 

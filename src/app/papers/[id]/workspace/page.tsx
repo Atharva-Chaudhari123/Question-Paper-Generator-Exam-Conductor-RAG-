@@ -475,10 +475,10 @@ export default function WorkspacePage({
               <div className="border-t border-slate-200 bg-white p-3">
                 <div className="mb-2 flex flex-wrap gap-1.5">
                   {[
+                    "Summarize sections & marks",
                     "Make Q2 harder",
-                    "Make paper more challenging",
                     "Add a Short Answer question",
-                    "Replace Q5 with Unit 4",
+                    "Suggest improvements for this paper",
                   ].map((chip) => (
                     <button
                       key={chip}
@@ -509,7 +509,7 @@ export default function WorkspacePage({
                         handleChatSend();
                       }
                     }}
-                    placeholder="Ask AI to edit, regenerate, add, or adjust difficulty (e.g., 'Make Q3 Bloom Analyze level')..."
+                    placeholder="Chat with AI Co-Author (remembers previous turns, sections, marks & study materials)..."
                     className="flex-1 resize-none rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-hidden"
                   />
                   <button
