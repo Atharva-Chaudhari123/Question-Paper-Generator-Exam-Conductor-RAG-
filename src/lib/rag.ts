@@ -57,8 +57,9 @@ export async function chunkAndEmbedText(
   text: string,
   opts?: { chunkSize?: number; overlap?: number; skipEmbeddings?: boolean }
 ): Promise<ChunkInput[]> {
-  const chunkSize = opts?.chunkSize ?? 780;
-  const overlap = opts?.overlap ?? 140;
+  const isLargeDoc = text.length > 40000;
+  const chunkSize = opts?.chunkSize ?? (isLargeDoc ? 1150 : 780);
+  const overlap = opts?.overlap ?? (isLargeDoc ? 170 : 140);
 
   const paragraphs = text
     .split(/\n{2,}/)

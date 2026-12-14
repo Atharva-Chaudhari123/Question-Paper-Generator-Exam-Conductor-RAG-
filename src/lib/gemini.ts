@@ -34,14 +34,14 @@ export async function embedTexts(texts: string[]): Promise<(number[] | null)[]> 
 
   const model = getGeminiEmbeddingModel();
   const results: (number[] | null)[] = new Array(texts.length).fill(null);
-  // Batch multiple chunks per single embedContent request to stay well within Free Tier RPM limits
-  const batchSize = 50;
+  // Batch chunks per single embedContent request to stay well within Free Tier RPM & TPM limits
+  const batchSize = 35;
 
   for (let start = 0; start < texts.length; start += batchSize) {
     const batch = texts.slice(start, start + batchSize).map((t) => t.slice(0, 6000));
     let attempts = 0;
 
-    while (attempts < 3) {
+    while (attempts < 4) {
       attempts++;
       try {
         const response = await client.models.embedContent({
@@ -59,11 +59,11 @@ export async function embedTexts(texts: string[]): Promise<(number[] | null)[]> 
         const msg = err instanceof Error ? err.message : String(err);
         const isRateLimit = msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED");
         console.warn(`[Gemini Batch Embedding Attempt ${attempts}]`, msg.slice(0, 220));
-        if (isRateLimit && attempts < 3) {
+        if (isRateLimit && attempts < 4) {
           const delayMatch = msg.match(/retry in\s+(\d+(?:\.\d+)?)s/i);
           const waitMs = delayMatch
-            ? Math.min(45000, Math.ceil(Number(delayMatch[1]) * 1000) + 1000)
-            : 12000;
+            ? Math.min(65000, Math.ceil(Number(delayMatch[1]) * 1000) + 1500)
+            : 20000;
           await new Promise((r) => setTimeout(r, waitMs));
           continue;
         }
