@@ -34,26 +34,42 @@ export async function embedTexts(texts: string[]): Promise<(number[] | null)[]> 
 
   const model = getGeminiEmbeddingModel();
   const results: (number[] | null)[] = new Array(texts.length).fill(null);
-  const concurrency = 4;
+  // Batch multiple chunks per single embedContent request to stay well within Free Tier RPM limits
+  const batchSize = 50;
 
-  for (let start = 0; start < texts.length; start += concurrency) {
-    const batch = texts.slice(start, start + concurrency);
-    await Promise.all(
-      batch.map(async (text, offset) => {
-        try {
-          const response = await client.models.embedContent({
-            model,
-            contents: text.slice(0, 6000),
-          });
-          const values = response.embeddings?.[0]?.values;
+  for (let start = 0; start < texts.length; start += batchSize) {
+    const batch = texts.slice(start, start + batchSize).map((t) => t.slice(0, 6000));
+    let attempts = 0;
+
+    while (attempts < 3) {
+      attempts++;
+      try {
+        const response = await client.models.embedContent({
+          model,
+          contents: batch,
+        });
+        const embeddings = response.embeddings || [];
+        batch.forEach((_, offset) => {
+          const values = embeddings[offset]?.values;
           results[start + offset] =
             Array.isArray(values) && values.length > 0 ? values : null;
-        } catch (err) {
-          console.warn("[Gemini Embedding Error]", err);
-          results[start + offset] = null;
+        });
+        break;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        const isRateLimit = msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED");
+        console.warn(`[Gemini Batch Embedding Attempt ${attempts}]`, msg.slice(0, 220));
+        if (isRateLimit && attempts < 3) {
+          const delayMatch = msg.match(/retry in\s+(\d+(?:\.\d+)?)s/i);
+          const waitMs = delayMatch
+            ? Math.min(45000, Math.ceil(Number(delayMatch[1]) * 1000) + 1000)
+            : 12000;
+          await new Promise((r) => setTimeout(r, waitMs));
+          continue;
         }
-      })
-    );
+        break;
+      }
+    }
   }
 
   return results;
