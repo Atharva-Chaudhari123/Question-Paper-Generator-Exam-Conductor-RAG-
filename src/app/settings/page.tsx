@@ -23,6 +23,8 @@ export default function ProfileAndSettingsPage() {
   const [savedBanner, setSavedBanner] = useState(false);
 
   // User's own Gemini API key state
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
   const [apiKeyInput, setApiKeyInput] = useState("");
   const [showKey, setShowKey] = useState(false);
   const [savingKey, setSavingKey] = useState(false);
@@ -32,13 +34,39 @@ export default function ProfileAndSettingsPage() {
   } | null>(null);
 
   useEffect(() => {
+    let active = true;
     fetch("/api/profile")
-      .then((r) => r.json())
-      .then((prof) => {
-        if (prof.teacher) setProfile(prof.teacher);
+      .then(async (r) => {
+        const prof = await r.json().catch(() => null);
+        if (!r.ok || !prof?.teacher) {
+          throw new Error(prof?.error || "Failed to load teacher profile.");
+        }
+        return prof.teacher as TeacherProfile;
       })
-      .catch(console.error);
-  }, []);
+      .then((teacher) => {
+        if (active) {
+          setProfile(teacher);
+          setLoadError(null);
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setLoadError(
+            err instanceof Error
+              ? err.message
+              : "Failed to load teacher profile."
+          );
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [reloadTick]);
+
+  const handleRetryLoad = () => {
+    setLoadError(null);
+    setReloadTick((t) => t + 1);
+  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -112,6 +140,24 @@ export default function ProfileAndSettingsPage() {
       setSavingKey(false);
     }
   };
+
+  if (loadError) {
+    return (
+      <div className="mx-auto max-w-3xl px-6 py-10">
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
+          <p className="font-semibold">Could not load teacher settings</p>
+          <p className="mt-1">{loadError}</p>
+          <button
+            type="button"
+            onClick={handleRetryLoad}
+            className="mt-3 rounded-lg bg-amber-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-800"
+          >
+            Retry
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (!profile) {
     return (

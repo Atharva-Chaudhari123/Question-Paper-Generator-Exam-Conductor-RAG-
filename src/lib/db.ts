@@ -27,6 +27,46 @@ function getClient(): NeonQueryFunction<false, false> {
   return globalThis.__qpgNeonClient;
 }
 
+function isTransientDbError(error: unknown): boolean {
+  const err = error as {
+    message?: string;
+    code?: string;
+    cause?: { code?: string; message?: string };
+    sourceError?: { message?: string; cause?: { code?: string; message?: string } };
+  };
+  const combined = [
+    err?.message,
+    err?.code,
+    err?.cause?.code,
+    err?.cause?.message,
+    err?.sourceError?.message,
+    err?.sourceError?.cause?.code,
+    err?.sourceError?.cause?.message,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  return /ENOTFOUND|EAI_AGAIN|ECONNRESET|ETIMEDOUT|ECONNREFUSED|UND_ERR_CONNECT_TIMEOUT|fetch failed/i.test(
+    combined
+  );
+}
+
+async function withDbRetry<T>(fn: () => Promise<T>, maxAttempts = 3): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await fn();
+    } catch (error) {
+      lastError = error;
+      if (!isTransientDbError(error) || attempt === maxAttempts) {
+        throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, attempt * 350));
+    }
+  }
+  throw lastError;
+}
+
 async function initSchema(): Promise<void> {
   const sql = getClient();
 
@@ -149,7 +189,7 @@ async function initSchema(): Promise<void> {
 
 export async function ensureDbReady(): Promise<void> {
   if (!globalThis.__qpgSchemaPromise) {
-    globalThis.__qpgSchemaPromise = initSchema().catch((err) => {
+    globalThis.__qpgSchemaPromise = withDbRetry(() => initSchema()).catch((err) => {
       globalThis.__qpgSchemaPromise = undefined;
       throw err;
     });
@@ -163,7 +203,7 @@ export async function query<T = Record<string, unknown>>(
 ): Promise<T[]> {
   await ensureDbReady();
   const sql = getClient();
-  const rows = await sql.query(text, params);
+  const rows = await withDbRetry(() => sql.query(text, params));
   return rows as T[];
 }
 
@@ -181,7 +221,7 @@ export async function execute(
 ): Promise<void> {
   await ensureDbReady();
   const sql = getClient();
-  await sql.query(text, params);
+  await withDbRetry(() => sql.query(text, params));
 }
 
 export async function runInTransaction(
@@ -190,7 +230,9 @@ export async function runInTransaction(
   if (statements.length === 0) return;
   await ensureDbReady();
   const sql = getClient();
-  await sql.transaction((txn) =>
-    statements.map((stmt) => txn.query(stmt.text, stmt.params ?? []))
+  await withDbRetry(() =>
+    sql.transaction((txn) =>
+      statements.map((stmt) => txn.query(stmt.text, stmt.params ?? []))
+    )
   );
 }
