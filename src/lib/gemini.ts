@@ -9,7 +9,7 @@ export function hasGeminiKey(): boolean {
 }
 
 export function getGeminiModel(): string {
-  return process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash";
+  return process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite";
 }
 
 export function getGeminiEmbeddingModel(): string {
@@ -70,7 +70,7 @@ export async function generateStructuredJSON<T>(
 
   const primary = getGeminiModel();
   const candidates = Array.from(
-    new Set([primary, "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.8-flash"])
+    new Set([primary, "gemini-3.5-flash-lite", "gemini-3.5-flash"])
   );
 
   let lastError: unknown = null;
@@ -84,6 +84,7 @@ export async function generateStructuredJSON<T>(
           systemInstruction: systemPrompt,
           responseMimeType: "application/json",
           temperature: 0.35,
+          httpOptions: { timeout: 22000 },
         },
       });
 

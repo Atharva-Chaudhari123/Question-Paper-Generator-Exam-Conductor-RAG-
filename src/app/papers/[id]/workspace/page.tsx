@@ -1140,7 +1140,16 @@ export default function WorkspacePage({
                                     onChange={(e) =>
                                       setRegenInstruction(e.target.value)
                                     }
-                                    placeholder="Optional instruction (e.g. 'Make harder', 'Numerical problem', 'Focus on TLB')..."
+                                    onKeyDown={(e) => {
+                                      if (e.key === "Enter") {
+                                        e.preventDefault();
+                                        handleRegenerate(
+                                          q.id,
+                                          regenInstruction.trim() || undefined
+                                        );
+                                      }
+                                    }}
+                                    placeholder="Instruction for regeneration (e.g. 'Ask about TCP congestion control', 'Make harder', 'Bloom Analyze')..."
                                     className="min-w-[200px] flex-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-xs"
                                   />
                                   <button

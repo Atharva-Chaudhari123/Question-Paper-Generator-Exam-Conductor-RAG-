@@ -49,8 +49,8 @@ export default function StudyMaterialsPage() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [rawText, setRawText] = useState("");
   const [title, setTitle] = useState("");
-  const [subject, setSubject] = useState("Operating Systems (CS301)");
-  const [academicLevel, setAcademicLevel] = useState("B.Tech Semester V");
+  const [subject, setSubject] = useState("");
+  const [academicLevel, setAcademicLevel] = useState("");
   const [unitTags, setUnitTags] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -417,7 +417,7 @@ export default function StudyMaterialsPage() {
                 type="text"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g. CS301 Unit 4 File Systems & I/O Notes"
+                placeholder="e.g. Unit 1–3 Lecture Notes or Course Syllabus"
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-hidden"
               />
             </div>
@@ -430,6 +430,7 @@ export default function StudyMaterialsPage() {
                 type="text"
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
+                placeholder="e.g. Computer Networks, Biology, Physics"
                 required
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-hidden"
               />
@@ -443,6 +444,7 @@ export default function StudyMaterialsPage() {
                 type="text"
                 value={academicLevel}
                 onChange={(e) => setAcademicLevel(e.target.value)}
+                placeholder="e.g. B.Tech Semester V / Grade 12"
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-hidden"
               />
             </div>
@@ -519,7 +521,7 @@ export default function StudyMaterialsPage() {
             type="text"
             value={ragQuery}
             onChange={(e) => setRagQuery(e.target.value)}
-            placeholder="Try searching: 'Belady anomaly FIFO', 'Banker safe sequence', 'UNIX inode pointers'..."
+            placeholder="Search any concept, definition, formula, or topic across your study materials..."
             className="min-w-[240px] flex-1 rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-hidden"
           />
           <button

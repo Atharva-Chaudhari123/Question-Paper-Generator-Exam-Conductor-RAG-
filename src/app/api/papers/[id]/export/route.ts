@@ -18,6 +18,11 @@ export async function GET(
     const format = (req.nextUrl.searchParams.get("format") || "pdf").toLowerCase();
     const includeAnswerKey = req.nextUrl.searchParams.get("answerKey") === "true";
     const includeMetadataTags = req.nextUrl.searchParams.get("tags") === "true";
+    const bloomParam = req.nextUrl.searchParams.get("bloom");
+    const includeBloom =
+      bloomParam !== null
+        ? bloomParam === "true"
+        : Boolean(record.config?.bloomEnabled);
 
     const safeSlug = record.title
       .replace(/[^a-zA-Z0-9]+/g, "_")
@@ -27,6 +32,7 @@ export async function GET(
     if (format === "docx") {
       const buffer = await exportPaperToDocxBuffer(record.paper, {
         includeAnswerKey,
+        includeBloom,
         includeMetadataTags,
       });
       logActivity({
@@ -48,6 +54,7 @@ export async function GET(
 
     const pdfBuffer = await exportPaperToPdfBuffer(record.paper, {
       includeAnswerKey,
+      includeBloom,
       includeMetadataTags,
     });
     logActivity({

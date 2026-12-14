@@ -251,7 +251,7 @@ export default function MyQuestionPapersPage() {
                 {paper.status === "Approved" && (
                   <>
                     <a
-                      href={`/api/papers/${paper.id}/export?format=pdf`}
+                      href={`/api/papers/${paper.id}/export?format=pdf&bloom=${Boolean(paper.config?.bloomEnabled)}`}
                       target="_blank"
                       rel="noreferrer"
                       className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
@@ -259,7 +259,7 @@ export default function MyQuestionPapersPage() {
                       <Download className="h-3.5 w-3.5" /> PDF
                     </a>
                     <a
-                      href={`/api/papers/${paper.id}/export?format=docx`}
+                      href={`/api/papers/${paper.id}/export?format=docx&bloom=${Boolean(paper.config?.bloomEnabled)}`}
                       target="_blank"
                       rel="noreferrer"
                       className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"

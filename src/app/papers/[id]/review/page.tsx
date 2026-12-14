@@ -40,6 +40,7 @@ export default function PaperReviewPage({
 
   // Export options
   const [includeAnswerKey, setIncludeAnswerKey] = useState(false);
+  const [includeBloom, setIncludeBloom] = useState(true);
   const [includeTags, setIncludeTags] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -47,7 +48,10 @@ export default function PaperReviewPage({
     fetch(`/api/papers/${id}`)
       .then((res) => res.json())
       .then((data) => {
-        if (data.paper) setRecord(data.paper);
+        if (data.paper) {
+          setRecord(data.paper);
+          setIncludeBloom(Boolean(data.paper.config?.bloomEnabled));
+        }
       })
       .catch(console.error)
       .finally(() => setLoading(false));
@@ -157,7 +161,7 @@ export default function PaperReviewPage({
   };
 
   const triggerDownload = (format: "pdf" | "docx") => {
-    const url = `/api/papers/${id}/export?format=${format}&answerKey=${includeAnswerKey}&tags=${includeTags}`;
+    const url = `/api/papers/${id}/export?format=${format}&answerKey=${includeAnswerKey}&bloom=${includeBloom}&tags=${includeTags}`;
     window.open(url, "_blank");
   };
 
@@ -655,6 +659,15 @@ export default function PaperReviewPage({
               <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
                 <input
                   type="checkbox"
+                  checked={includeBloom}
+                  onChange={(e) => setIncludeBloom(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-blue-600"
+                />
+                Include Bloom&apos;s Taxonomy Level Column
+              </label>
+              <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
+                <input
+                  type="checkbox"
                   checked={includeAnswerKey}
                   onChange={(e) => setIncludeAnswerKey(e.target.checked)}
                   className="h-4 w-4 rounded border-slate-300 text-blue-600"
@@ -668,7 +681,7 @@ export default function PaperReviewPage({
                   onChange={(e) => setIncludeTags(e.target.checked)}
                   className="h-4 w-4 rounded border-slate-300 text-blue-600"
                 />
-                Show Difficulty &amp; Bloom&apos;s Tags
+                Show Difficulty &amp; Unit Tags
               </label>
             </div>
           </div>

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentTeacherId } from "@/lib/auth-context";
 import { regenerateSingleQuestion } from "@/lib/generator";
+import { ensureMissingEmbeddings } from "@/lib/rag";
 import {
   addChatMessage,
   getChunksForDocuments,
@@ -32,10 +33,19 @@ export async function POST(
       );
     }
 
-    const chunks = getChunksForDocuments(
+    await ensureMissingEmbeddings(
       teacherId,
       record.config.documentIds?.length ? record.config.documentIds : undefined
     );
+
+    let chunks = getChunksForDocuments(
+      teacherId,
+      record.config.documentIds?.length ? record.config.documentIds : undefined
+    );
+    // If teacher gave a custom instruction and selected docs were empty, search full library
+    if (chunks.length === 0) {
+      chunks = getChunksForDocuments(teacherId);
+    }
 
     const { updatedPaper, regeneratedQuestion } = await regenerateSingleQuestion({
       paper: record.paper,
@@ -56,7 +66,9 @@ export async function POST(
       paperId: id,
       teacherId,
       role: "assistant",
-      content: `Regenerated **Q${regeneratedQuestion.questionNumber}** (${regeneratedQuestion.unitOrTopic}, ${regeneratedQuestion.difficulty}). Marked for teacher review on the canvas.`,
+      content: instruction?.trim()
+        ? `Regenerated **Q${regeneratedQuestion.questionNumber}** following your instruction ("${instruction.trim()}") — topic: ${regeneratedQuestion.unitOrTopic}, ${regeneratedQuestion.difficulty}, Bloom: ${regeneratedQuestion.bloomLevel}.`
+        : `Regenerated **Q${regeneratedQuestion.questionNumber}** (${regeneratedQuestion.unitOrTopic}, ${regeneratedQuestion.difficulty}). Marked for teacher review on the canvas.`,
       appliedSummary: `Regenerated Q${regeneratedQuestion.questionNumber}`,
     });
 

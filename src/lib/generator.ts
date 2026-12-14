@@ -524,26 +524,33 @@ export async function regenerateSingleQuestion(params: {
   }
 
   const existingQuestion: QuestionItem = targetQ;
-  const query = `${existingQuestion.unitOrTopic} ${instruction || ""} ${config.subject}`;
+  const trimmedInstruction = instruction?.trim() || "";
+  const query = trimmedInstruction
+    ? `${trimmedInstruction} ${config.subject}`
+    : `${existingQuestion.unitOrTopic} ${config.subject}`;
   const retrieved = await rankChunksForQuery(query, chunks, 8);
 
   const existingTexts = paper.sections
     .flatMap((s) => s.questions)
+    .filter((q) => q.id !== existingQuestion.id)
     .map((q) => `- Q${q.questionNumber}: ${q.text}`)
     .join("\n");
 
   let newQuestion: QuestionItem | null = null;
 
-  if (hasGeminiKey() && retrieved.length > 0) {
+  if (hasGeminiKey()) {
     try {
-      const passages = retrieved
-        .map(
-          (c, i) =>
-            `[PASSAGE ${i + 1} | DocId: ${c.documentId} | Title: "${c.documentTitle}" | Chunk: ${c.chunkIndex}]\n${c.content}`
-        )
-        .join("\n\n");
+      const passages =
+        retrieved.length > 0
+          ? retrieved
+              .map(
+                (c, i) =>
+                  `[PASSAGE ${i + 1} | DocId: ${c.documentId} | Title: "${c.documentTitle}" | Chunk: ${c.chunkIndex} | Score: ${c.score}]\n${c.content}`
+              )
+              .join("\n\n")
+          : "No directly matching passages found in the currently selected study materials.";
 
-      const systemPrompt = `You are regenerating ONE question in an examination paper.
+      const systemPrompt = `You are regenerating ONE question in a ${config.subject} examination paper.
 Return valid JSON for a single question object:
 {
   "text": "string",
@@ -555,19 +562,26 @@ Return valid JSON for a single question object:
   "markingGuidance": "string",
   "sourceRefs": [{ "documentId": "string", "documentTitle": "string", "chunkIndex": number, "excerpt": "string" }]
 }
-Do NOT repeat or closely paraphrase any existing question listed below.`;
+CRITICAL RULES:
+1. HIGHEST PRIORITY — STRICTLY OBEY THE TEACHER'S REGENERATION INSTRUCTION. If the teacher asks for a specific topic, concept, scenario, numerical problem, difficulty, or Bloom's level, your new question MUST directly satisfy that instruction and update "unitOrTopic", "difficulty", and "bloomLevel" accordingly.
+2. Ground the question in the provided STUDY MATERIAL PASSAGES whenever they cover the requested topic. If the teacher's instruction explicitly requests a topic not detailed in the passages, STILL fulfill the teacher's instruction accurately using academic subject knowledge (leave sourceRefs empty in that case rather than ignoring the teacher's instruction).
+3. Do NOT repeat or closely paraphrase the previous question or any existing question listed below.`;
 
-      const userPrompt = `TARGET QUESTION TO REPLACE:
+      const userPrompt = `PREVIOUS QUESTION BEING REPLACED:
+- Question Text: "${existingQuestion.text}"
 - Type: ${existingQuestion.type}
 - Marks: ${existingQuestion.marks}
 - Current Difficulty: ${existingQuestion.difficulty}
-- Current Unit: ${existingQuestion.unitOrTopic}
-- Teacher Instruction for Replacement: ${instruction || "Generate a fresh, non-overlapping question on the syllabus."}
+- Current Bloom's Level: ${existingQuestion.bloomLevel}
+- Current Unit/Topic: ${existingQuestion.unitOrTopic}
 
-EXISTING QUESTIONS IN PAPER (AVOID OVERLAP):
-${existingTexts}
+MANDATORY TEACHER INSTRUCTION FOR REPLACEMENT:
+"${trimmedInstruction || "Generate a fresh, distinct, non-overlapping question covering the syllabus."}"
 
-STUDY MATERIAL PASSAGES:
+OTHER EXISTING QUESTIONS IN PAPER (DO NOT DUPLICATE):
+${existingTexts || "None"}
+
+RETRIEVED STUDY MATERIAL PASSAGES:
 ${passages}`;
 
       const { data } = await generateStructuredJSON<Partial<QuestionItem>>(
@@ -593,13 +607,12 @@ ${passages}`;
             ? data.correctAnswer || data.options?.[0] || existingQuestion.correctAnswer
             : undefined,
         markingGuidance: data.markingGuidance || existingQuestion.markingGuidance,
-        sourceRefs:
-          Array.isArray(data.sourceRefs) && data.sourceRefs.length > 0
-            ? data.sourceRefs
-            : existingQuestion.sourceRefs,
+        sourceRefs: Array.isArray(data.sourceRefs) ? data.sourceRefs : [],
         approved: false,
         needsReview: true,
-        reviewNote: "Regenerated — please review.",
+        reviewNote: trimmedInstruction
+          ? `Regenerated: "${trimmedInstruction}"`
+          : "Regenerated — please review.",
       };
     } catch (err) {
       console.warn("[Gemini Single Question Regen Fallback]", err);
@@ -635,7 +648,7 @@ ${passages}`;
           : requestedDiff === "Easy"
             ? "Remember"
             : existingQuestion.bloomLevel,
-      unit: existingQuestion.unitOrTopic,
+      unit: trimmedInstruction || existingQuestion.unitOrTopic,
       chunk: fallbackChunk,
       allChunks: retrieved,
       variantIndex: Math.floor(Math.random() * 7) + 2,
@@ -646,9 +659,14 @@ ${passages}`;
       ...generated,
       id: existingQuestion.id,
       questionNumber: existingQuestion.questionNumber,
+      text: trimmedInstruction
+        ? `[${trimmedInstruction}] Explain and analyze the key principles, mechanisms, and practical implications of ${trimmedInstruction} in the context of ${config.subject}.`
+        : generated.text,
       approved: false,
       needsReview: true,
-      reviewNote: instruction ? `Regenerated (${instruction})` : "Regenerated — please review.",
+      reviewNote: trimmedInstruction
+        ? `Regenerated (${trimmedInstruction})`
+        : "Regenerated — please review.",
     };
   }
 

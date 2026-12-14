@@ -6,10 +6,12 @@ import {
   Packer,
   PageBreak,
   Paragraph,
+  ShadingType,
   Table,
   TableCell,
   TableRow,
   TextRun,
+  VerticalAlign,
   WidthType,
 } from "docx";
 import PDFDocument from "pdfkit";
@@ -17,6 +19,7 @@ import { QuestionPaperContent } from "./types";
 
 export interface ExportOptions {
   includeAnswerKey?: boolean;
+  includeBloom?: boolean;
   includeMetadataTags?: boolean;
 }
 
@@ -32,11 +35,14 @@ export async function exportPaperToPdfBuffer(
   paper: QuestionPaperContent,
   options: ExportOptions = {}
 ): Promise<Buffer> {
+  const showBloom = Boolean(options.includeBloom || options.includeMetadataTags);
+  const showDifficultyAndTopic = Boolean(options.includeMetadataTags);
+
   return new Promise((resolve, reject) => {
     try {
       const doc = new PDFDocument({
         size: "A4",
-        margins: { top: 52, bottom: 56, left: 52, right: 52 },
+        margins: { top: 44, bottom: 48, left: 44, right: 44 },
         bufferPages: true,
         info: {
           Title: `${paper.header.subject} - ${paper.header.examName}`,
@@ -50,244 +56,398 @@ export async function exportPaperToPdfBuffer(
       doc.on("end", () => resolve(Buffer.concat(buffers)));
       doc.on("error", reject);
 
-      const pageWidth = doc.page.width - doc.page.margins.left - doc.page.margins.right;
       const leftX = doc.page.margins.left;
       const rightX = doc.page.width - doc.page.margins.right;
+      const pageWidth = rightX - leftX;
+      const maxBottomY = doc.page.height - doc.page.margins.bottom;
 
-      const ensureSpace = (neededHeight: number) => {
-        if (doc.y + neededHeight > doc.page.height - doc.page.margins.bottom - 20) {
+      let curY = doc.page.margins.top;
+
+      const ensurePageSpace = (needed: number): boolean => {
+        if (curY + needed > maxBottomY) {
           doc.addPage();
+          curY = doc.page.margins.top;
+          return true;
         }
+        return false;
       };
 
-      // Academic Header
-      doc
-        .font("Helvetica-Bold")
-        .fontSize(14)
-        .fillColor("#0F172A")
-        .text(paper.header.institutionName.toUpperCase(), { align: "center" });
+      // --- 1. ACADEMIC HEADER ---
+      doc.font("Helvetica-Bold").fontSize(14).fillColor("#0F172A");
+      const instText = (paper.header.institutionName || "INSTITUTION").toUpperCase();
+      doc.text(instText, leftX, curY, { width: pageWidth, align: "center" });
+      curY += doc.heightOfString(instText, { width: pageWidth }) + 3;
 
-      doc
-        .moveDown(0.2)
-        .font("Helvetica-Bold")
-        .fontSize(11.5)
-        .fillColor("#1E293B")
-        .text(paper.header.examName, { align: "center" });
+      doc.font("Helvetica-Bold").fontSize(11).fillColor("#1E293B");
+      const examText = paper.header.examName || "Examination";
+      doc.text(examText, leftX, curY, { width: pageWidth, align: "center" });
+      curY += doc.heightOfString(examText, { width: pageWidth }) + 2;
 
-      doc
-        .moveDown(0.15)
-        .font("Helvetica-Bold")
-        .fontSize(10.5)
-        .fillColor("#2563EB")
-        .text(
-          `${paper.header.subject}${paper.header.academicTerm ? `  |  ${paper.header.academicTerm}` : ""}`,
-          { align: "center" }
-        );
+      doc.font("Helvetica-Bold").fontSize(10.5).fillColor("#1D4ED8");
+      const subText = `${paper.header.subject}${paper.header.academicTerm ? `  |  ${paper.header.academicTerm}` : ""}`;
+      doc.text(subText, leftX, curY, { width: pageWidth, align: "center" });
+      curY += doc.heightOfString(subText, { width: pageWidth }) + 8;
 
-      doc.moveDown(0.5);
-
-      // Meta row: Set | Time | Max Marks
-      const metaY = doc.y;
+      // Metadata Table Row (Set | Duration | Maximum Marks)
+      const metaHeight = 24;
+      const colMetaW = pageWidth / 3;
       doc
-        .moveTo(leftX, metaY)
-        .lineTo(rightX, metaY)
-        .lineWidth(1)
+        .rect(leftX, curY, pageWidth, metaHeight)
+        .fillAndStroke("#F8FAFC", "#0F172A");
+      doc
+        .moveTo(leftX + colMetaW, curY)
+        .lineTo(leftX + colMetaW, curY + metaHeight)
+        .strokeColor("#CBD5E1")
+        .stroke();
+      doc
+        .moveTo(leftX + colMetaW * 2, curY)
+        .lineTo(leftX + colMetaW * 2, curY + metaHeight)
         .strokeColor("#CBD5E1")
         .stroke();
 
-      doc.y = metaY + 7;
-      doc.font("Helvetica-Bold").fontSize(9.5).fillColor("#0F172A");
-      doc.text(`Paper Set: ${paper.header.setLabel || "Set A"}`, leftX, doc.y, {
-        width: pageWidth / 3,
-        continued: false,
+      doc.font("Helvetica-Bold").fontSize(9).fillColor("#0F172A");
+      doc.text(`Paper Set: ${paper.header.setLabel || "Set A"}`, leftX + 8, curY + 7, {
+        width: colMetaW - 16,
+        align: "left",
+        lineBreak: false,
       });
-      doc.y = metaY + 7;
       doc.text(
         `Time Allowed: ${formatDuration(paper.header.durationMinutes)}`,
-        leftX + pageWidth / 3,
-        doc.y,
-        { width: pageWidth / 3, align: "center" }
+        leftX + colMetaW + 8,
+        curY + 7,
+        { width: colMetaW - 16, align: "center", lineBreak: false }
       );
-      doc.y = metaY + 7;
       doc.text(
         `Maximum Marks: ${paper.header.totalMarks}`,
-        leftX + (2 * pageWidth) / 3,
-        doc.y,
-        { width: pageWidth / 3, align: "right" }
+        leftX + colMetaW * 2 + 8,
+        curY + 7,
+        { width: colMetaW - 16, align: "right", lineBreak: false }
       );
 
-      const postMetaY = metaY + 24;
-      doc
-        .moveTo(leftX, postMetaY)
-        .lineTo(rightX, postMetaY)
-        .lineWidth(1.2)
-        .strokeColor("#0F172A")
-        .stroke();
-      doc.y = postMetaY + 12;
+      curY += metaHeight + 10;
 
-      // General Instructions
-      if (paper.generalInstructions && paper.generalInstructions.length > 0) {
+      // --- 2. GENERAL INSTRUCTIONS BOX (Full width, left-aligned) ---
+      const instructions = (paper.generalInstructions || []).filter((i) => i.trim());
+      if (instructions.length > 0) {
+        const innerW = pageWidth - 20;
+        doc.font("Helvetica").fontSize(8.8);
+        const lineHeights = instructions.map((inst, idx) =>
+          doc.heightOfString(`${idx + 1}. ${inst}`, { width: innerW, lineGap: 1.5 })
+        );
+        const totalInstH =
+          22 + lineHeights.reduce((a, b) => a + b + 3, 0) + 8;
+
+        ensurePageSpace(totalInstH);
+        doc
+          .rect(leftX, curY, pageWidth, totalInstH)
+          .fillAndStroke("#F8FAFC", "#CBD5E1");
+
         doc
           .font("Helvetica-Bold")
-          .fontSize(9.5)
+          .fontSize(9)
           .fillColor("#0F172A")
-          .text("General Instructions:");
-        doc.moveDown(0.2);
-        doc.font("Helvetica").fontSize(9).fillColor("#334155");
-        paper.generalInstructions.forEach((inst, i) => {
-          doc.text(`${i + 1}. ${inst}`, { indent: 8, lineGap: 2 });
+          .text("GENERAL INSTRUCTIONS:", leftX + 10, curY + 7, {
+            width: innerW,
+            align: "left",
+          });
+
+        let instY = curY + 21;
+        doc.font("Helvetica").fontSize(8.8).fillColor("#334155");
+        instructions.forEach((inst, idx) => {
+          const line = `${idx + 1}. ${inst}`;
+          doc.text(line, leftX + 10, instY, {
+            width: innerW,
+            align: "left",
+            lineGap: 1.5,
+          });
+          instY += lineHeights[idx] + 3;
         });
-        doc.moveDown(0.8);
+
+        curY += totalInstH + 12;
       }
 
-      // Sections & Questions
-      for (const section of paper.sections) {
-        ensureSpace(55);
-        const secY = doc.y;
+      // --- 3. SECTIONS & TABLE FORMAT QUESTIONS ---
+      const colQNo = 42;
+      const colBloom = showBloom ? 66 : 0;
+      const colMarks = 50;
+      const colQuestion = pageWidth - colQNo - colBloom - colMarks;
+
+      const drawTableHeader = () => {
+        const hdrH = 22;
         doc
-          .rect(leftX, secY, pageWidth, 22)
-          .fillAndStroke("#F1F5F9", "#CBD5E1");
-        doc
-          .font("Helvetica-Bold")
-          .fontSize(10.5)
-          .fillColor("#0F172A")
-          .text(section.title, leftX + 8, secY + 5, {
-            width: pageWidth - 110,
+          .rect(leftX, curY, pageWidth, hdrH)
+          .fillAndStroke("#1E293B", "#1E293B");
+
+        doc.font("Helvetica-Bold").fontSize(8.5).fillColor("#FFFFFF");
+        doc.text("Q. No.", leftX + 4, curY + 7, {
+          width: colQNo - 8,
+          align: "center",
+          lineBreak: false,
+        });
+        doc.text("Question", leftX + colQNo + 8, curY + 7, {
+          width: colQuestion - 16,
+          align: "left",
+          lineBreak: false,
+        });
+        if (showBloom) {
+          doc.text("Bloom's", leftX + colQNo + colQuestion + 4, curY + 7, {
+            width: colBloom - 8,
+            align: "center",
+            lineBreak: false,
           });
-        const secMarks = section.questions.reduce((s, q) => s + q.marks, 0);
-        doc.text(`[${secMarks} Marks]`, rightX - 95, secY + 5, {
+        }
+        doc.text("Marks", leftX + colQNo + colQuestion + colBloom + 4, curY + 7, {
+          width: colMarks - 8,
+          align: "center",
+          lineBreak: false,
+        });
+        curY += hdrH;
+      };
+
+      for (const section of paper.sections) {
+        const secMarks = section.questions.reduce((s, q) => s + (q.marks || 0), 0);
+        const secDesc = section.description?.trim() || "";
+        doc.font("Helvetica-Oblique").fontSize(8.5);
+        const descH = secDesc
+          ? doc.heightOfString(secDesc, { width: pageWidth - 16 }) + 6
+          : 0;
+
+        // Ensure room for section banner + table header + at least 40pt of first row
+        ensurePageSpace(24 + descH + 22 + 44);
+
+        // Section Banner
+        doc
+          .rect(leftX, curY, pageWidth, 22)
+          .fillAndStroke("#EFF6FF", "#93C5FD");
+        doc.font("Helvetica-Bold").fontSize(10).fillColor("#0F172A");
+        doc.text(section.title, leftX + 8, curY + 6, {
+          width: pageWidth - 105,
+          align: "left",
+          lineBreak: false,
+        });
+        doc.text(`[${secMarks} Marks]`, rightX - 95, curY + 6, {
           width: 87,
           align: "right",
+          lineBreak: false,
         });
+        curY += 22;
 
-        doc.y = secY + 26;
-        if (section.description) {
+        if (secDesc) {
           doc
-            .font("Helvetica-Oblique")
-            .fontSize(8.8)
-            .fillColor("#475569")
-            .text(section.description, leftX, doc.y);
-          doc.moveDown(0.45);
+            .rect(leftX, curY, pageWidth, descH)
+            .fillAndStroke("#F8FAFC", "#CBD5E1");
+          doc.font("Helvetica-Oblique").fontSize(8.3).fillColor("#475569");
+          doc.text(secDesc, leftX + 8, curY + 4, {
+            width: pageWidth - 16,
+            align: "left",
+          });
+          curY += descH;
         }
 
-        for (const q of section.questions) {
-          ensureSpace(q.type === "MCQ" ? 75 : 46);
-          const qStartY = doc.y;
+        drawTableHeader();
 
-          const questionLabel = `Q${q.questionNumber}.`;
-          const marksText = `[${q.marks} ${q.marks === 1 ? "Mark" : "Marks"}]`;
+        for (let qIdx = 0; qIdx < section.questions.length; qIdx++) {
+          const q = section.questions[qIdx];
+          const innerQWidth = colQuestion - 16;
 
-          doc.font("Helvetica-Bold").fontSize(10).fillColor("#0F172A");
-          doc.text(questionLabel, leftX, qStartY, { width: 28 });
-
-          doc.font("Helvetica").fontSize(10).fillColor("#0F172A");
-          doc.text(q.text, leftX + 28, qStartY, {
-            width: pageWidth - 95,
-            lineGap: 2.5,
+          // Measure Question cell exact height
+          doc.font("Helvetica").fontSize(9.5);
+          const qTextH = doc.heightOfString(q.text, {
+            width: innerQWidth,
+            lineGap: 2,
           });
-          const afterTextY = doc.y;
+
+          let metaTagH = 0;
+          const metaTagText = showDifficultyAndTopic
+            ? `[${q.difficulty} · ${q.unitOrTopic}]`
+            : "";
+          if (metaTagText) {
+            doc.font("Helvetica").fontSize(7.8);
+            metaTagH = doc.heightOfString(metaTagText, { width: innerQWidth }) + 3;
+          }
+
+          let optionsH = 0;
+          const optHeights: number[] = [];
+          if (q.type === "MCQ" && q.options && q.options.length > 0) {
+            doc.font("Helvetica").fontSize(8.8);
+            q.options.forEach((opt, optIdx) => {
+              const label = `(${String.fromCharCode(97 + optIdx)}) ${opt}`;
+              const h = doc.heightOfString(label, {
+                width: innerQWidth - 12,
+                lineGap: 1.5,
+              });
+              optHeights.push(h);
+              optionsH += h + 2.5;
+            });
+            optionsH += 4;
+          }
+
+          const rowH = Math.max(26, 12 + qTextH + metaTagH + optionsH);
+
+          const jumped = ensurePageSpace(rowH);
+          if (jumped) {
+            drawTableHeader();
+          }
+
+          const rowBg = qIdx % 2 === 1 ? "#FAFAFA" : "#FFFFFF";
+          doc.rect(leftX, curY, pageWidth, rowH).fillAndStroke(rowBg, "#CBD5E1");
+
+          // Vertical cell borders
+          const xQStart = leftX + colQNo;
+          const xBloomStart = xQStart + colQuestion;
+          const xMarksStart = xBloomStart + colBloom;
 
           doc
-            .font("Helvetica-Bold")
-            .fontSize(9.5)
-            .fillColor("#1E293B")
-            .text(marksText, rightX - 62, qStartY, {
-              width: 62,
-              align: "right",
-            });
-
-          doc.y = Math.max(afterTextY, qStartY + 14) + 3;
-
-          if (options.includeMetadataTags) {
+            .moveTo(xQStart, curY)
+            .lineTo(xQStart, curY + rowH)
+            .strokeColor("#CBD5E1")
+            .stroke();
+          if (showBloom) {
             doc
-              .font("Helvetica")
-              .fontSize(8)
-              .fillColor("#64748B")
-              .text(
-                `[${q.difficulty} · ${q.bloomLevel} · ${q.unitOrTopic}]`,
-                leftX + 28,
-                doc.y
-              );
-            doc.moveDown(0.2);
+              .moveTo(xBloomStart, curY)
+              .lineTo(xBloomStart, curY + rowH)
+              .strokeColor("#CBD5E1")
+              .stroke();
+          }
+          doc
+            .moveTo(xMarksStart, curY)
+            .lineTo(xMarksStart, curY + rowH)
+            .strokeColor("#CBD5E1")
+            .stroke();
+
+          // Cell 1: Q. No.
+          doc.font("Helvetica-Bold").fontSize(9.5).fillColor("#0F172A");
+          doc.text(`Q${q.questionNumber}`, leftX + 4, curY + 7, {
+            width: colQNo - 8,
+            align: "center",
+            lineBreak: false,
+          });
+
+          // Cell 2: Question Text + Options
+          let cellY = curY + 6;
+          doc.font("Helvetica").fontSize(9.5).fillColor("#0F172A");
+          doc.text(q.text, xQStart + 8, cellY, {
+            width: innerQWidth,
+            align: "left",
+            lineGap: 2,
+          });
+          cellY += qTextH + 3;
+
+          if (metaTagText) {
+            doc.font("Helvetica").fontSize(7.8).fillColor("#64748B");
+            doc.text(metaTagText, xQStart + 8, cellY, {
+              width: innerQWidth,
+              align: "left",
+            });
+            cellY += metaTagH;
           }
 
           if (q.type === "MCQ" && q.options && q.options.length > 0) {
-            doc.font("Helvetica").fontSize(9.5).fillColor("#334155");
+            doc.font("Helvetica").fontSize(8.8).fillColor("#334155");
             q.options.forEach((opt, optIdx) => {
-              const letter = String.fromCharCode(97 + optIdx);
-              doc.text(`(${letter}) ${opt}`, leftX + 36, doc.y, {
-                width: pageWidth - 48,
+              const label = `(${String.fromCharCode(97 + optIdx)}) ${opt}`;
+              doc.text(label, xQStart + 16, cellY, {
+                width: innerQWidth - 12,
+                align: "left",
                 lineGap: 1.5,
               });
+              cellY += optHeights[optIdx] + 2.5;
             });
           }
 
-          doc.moveDown(0.55);
+          // Cell 3: Bloom's Level (optional)
+          if (showBloom) {
+            doc.font("Helvetica-Bold").fontSize(8.3).fillColor("#1E40AF");
+            doc.text(q.bloomLevel || "—", xBloomStart + 4, curY + 7, {
+              width: colBloom - 8,
+              align: "center",
+            });
+          }
+
+          // Cell 4: Marks
+          doc.font("Helvetica-Bold").fontSize(9.5).fillColor("#0F172A");
+          doc.text(`${q.marks}`, xMarksStart + 4, curY + 7, {
+            width: colMarks - 8,
+            align: "center",
+            lineBreak: false,
+          });
+
+          curY += rowH;
         }
 
-        doc.moveDown(0.4);
+        curY += 12;
       }
 
-      // Optional Answer Key & Marking Guidance
+      // --- 4. OPTIONAL ANSWER KEY & MARKING GUIDANCE ---
       if (options.includeAnswerKey) {
         doc.addPage();
-        doc
-          .font("Helvetica-Bold")
-          .fontSize(13)
-          .fillColor("#0F172A")
-          .text("TEACHER ANSWER KEY & MARKING GUIDANCE", { align: "center" });
-        doc
-          .moveDown(0.2)
-          .font("Helvetica")
-          .fontSize(9.5)
-          .fillColor("#475569")
-          .text(`${paper.header.subject} — ${paper.header.examName} (${paper.header.setLabel})`, {
-            align: "center",
-          });
-        doc.moveDown(0.8);
+        curY = doc.page.margins.top;
+
+        doc.font("Helvetica-Bold").fontSize(13).fillColor("#0F172A");
+        doc.text("TEACHER ANSWER KEY & MARKING GUIDANCE", leftX, curY, {
+          width: pageWidth,
+          align: "center",
+        });
+        curY += 18;
+        doc.font("Helvetica").fontSize(9.5).fillColor("#475569");
+        doc.text(
+          `${paper.header.subject} — ${paper.header.examName} (${paper.header.setLabel})`,
+          leftX,
+          curY,
+          { width: pageWidth, align: "center" }
+        );
+        curY += 22;
 
         for (const section of paper.sections) {
-          ensureSpace(40);
-          doc
-            .font("Helvetica-Bold")
-            .fontSize(10.5)
-            .fillColor("#1E40AF")
-            .text(section.title);
-          doc.moveDown(0.3);
+          ensurePageSpace(42);
+          doc.font("Helvetica-Bold").fontSize(10).fillColor("#1E40AF");
+          doc.text(section.title, leftX, curY, { width: pageWidth });
+          curY += 16;
 
           for (const q of section.questions) {
-            ensureSpace(36);
-            doc
-              .font("Helvetica-Bold")
-              .fontSize(9.5)
-              .fillColor("#0F172A")
-              .text(
-                `Q${q.questionNumber} [${q.marks} Marks · ${q.difficulty} · ${q.bloomLevel}]`
-              );
-            if (q.correctAnswer) {
-              doc
-                .font("Helvetica-Bold")
-                .fontSize(9)
-                .fillColor("#047857")
-                .text(`Answer: ${q.correctAnswer}`, { indent: 12 });
+            const ansText = q.correctAnswer ? `Answer: ${q.correctAnswer}` : "";
+            const guideText = q.markingGuidance
+              ? `Marking Scheme: ${q.markingGuidance}`
+              : "";
+            doc.font("Helvetica").fontSize(8.8);
+            const ansH = ansText
+              ? doc.heightOfString(ansText, { width: pageWidth - 20 }) + 2
+              : 0;
+            const guideH = guideText
+              ? doc.heightOfString(guideText, { width: pageWidth - 20 }) + 2
+              : 0;
+            const blockH = 16 + ansH + guideH + 6;
+
+            ensurePageSpace(blockH);
+            doc.font("Helvetica-Bold").fontSize(9).fillColor("#0F172A");
+            doc.text(
+              `Q${q.questionNumber} [${q.marks} Marks · ${q.difficulty} · ${q.bloomLevel}]`,
+              leftX,
+              curY,
+              { width: pageWidth }
+            );
+            curY += 14;
+            if (ansText) {
+              doc.font("Helvetica-Bold").fontSize(8.8).fillColor("#047857");
+              doc.text(ansText, leftX + 12, curY, { width: pageWidth - 20 });
+              curY += ansH;
             }
-            if (q.markingGuidance) {
-              doc
-                .font("Helvetica")
-                .fontSize(9)
-                .fillColor("#334155")
-                .text(`Marking Scheme: ${q.markingGuidance}`, { indent: 12 });
+            if (guideText) {
+              doc.font("Helvetica").fontSize(8.8).fillColor("#334155");
+              doc.text(guideText, leftX + 12, curY, { width: pageWidth - 20 });
+              curY += guideH;
             }
-            doc.moveDown(0.45);
+            curY += 5;
           }
-          doc.moveDown(0.3);
+          curY += 6;
         }
       }
 
-      // Page footers
+      // --- 5. PAGE FOOTERS (Strictly zero extra page breaks!) ---
       const range = doc.bufferedPageRange();
       for (let i = 0; i < range.count; i++) {
         doc.switchToPage(i);
+        doc.page.margins.bottom = 0;
         doc
           .font("Helvetica")
           .fontSize(8.5)
@@ -295,8 +455,8 @@ export async function exportPaperToPdfBuffer(
           .text(
             `${paper.header.subject} · ${paper.header.setLabel}   |   Page ${i + 1} of ${range.count}`,
             leftX,
-            doc.page.height - 36,
-            { width: pageWidth, align: "center" }
+            doc.page.height - 28,
+            { width: pageWidth, align: "center", lineBreak: false }
           );
       }
 
@@ -311,6 +471,8 @@ export async function exportPaperToDocxBuffer(
   paper: QuestionPaperContent,
   options: ExportOptions = {}
 ): Promise<Buffer> {
+  const showBloom = Boolean(options.includeBloom || options.includeMetadataTags);
+  const showDifficultyAndTopic = Boolean(options.includeMetadataTags);
   const children: Array<Paragraph | Table> = [];
 
   children.push(
@@ -346,7 +508,7 @@ export async function exportPaperToDocxBuffer(
           text: `${paper.header.subject}${paper.header.academicTerm ? ` | ${paper.header.academicTerm}` : ""}`,
           bold: true,
           size: 21,
-          color: "2563EB",
+          color: "1D4ED8",
         }),
       ],
     })
@@ -359,31 +521,21 @@ export async function exportPaperToDocxBuffer(
       new TableRow({
         children: [
           new TableCell({
-            borders: {
-              top: { style: BorderStyle.SINGLE, size: 6, color: "CBD5E1" },
-              bottom: { style: BorderStyle.SINGLE, size: 8, color: "0F172A" },
-              left: { style: BorderStyle.NONE },
-              right: { style: BorderStyle.NONE },
-            },
+            shading: { type: ShadingType.CLEAR, fill: "F8FAFC" },
             children: [
               new Paragraph({
                 children: [
                   new TextRun({
                     text: `Paper Set: ${paper.header.setLabel || "Set A"}`,
                     bold: true,
-                    size: 20,
+                    size: 19,
                   }),
                 ],
               }),
             ],
           }),
           new TableCell({
-            borders: {
-              top: { style: BorderStyle.SINGLE, size: 6, color: "CBD5E1" },
-              bottom: { style: BorderStyle.SINGLE, size: 8, color: "0F172A" },
-              left: { style: BorderStyle.NONE },
-              right: { style: BorderStyle.NONE },
-            },
+            shading: { type: ShadingType.CLEAR, fill: "F8FAFC" },
             children: [
               new Paragraph({
                 alignment: AlignmentType.CENTER,
@@ -391,19 +543,14 @@ export async function exportPaperToDocxBuffer(
                   new TextRun({
                     text: `Duration: ${formatDuration(paper.header.durationMinutes)}`,
                     bold: true,
-                    size: 20,
+                    size: 19,
                   }),
                 ],
               }),
             ],
           }),
           new TableCell({
-            borders: {
-              top: { style: BorderStyle.SINGLE, size: 6, color: "CBD5E1" },
-              bottom: { style: BorderStyle.SINGLE, size: 8, color: "0F172A" },
-              left: { style: BorderStyle.NONE },
-              right: { style: BorderStyle.NONE },
-            },
+            shading: { type: ShadingType.CLEAR, fill: "F8FAFC" },
             children: [
               new Paragraph({
                 alignment: AlignmentType.RIGHT,
@@ -411,7 +558,7 @@ export async function exportPaperToDocxBuffer(
                   new TextRun({
                     text: `Maximum Marks: ${paper.header.totalMarks}`,
                     bold: true,
-                    size: 20,
+                    size: 19,
                   }),
                 ],
               }),
@@ -421,18 +568,17 @@ export async function exportPaperToDocxBuffer(
       }),
     ],
   });
-
   children.push(metaTable);
 
   if (paper.generalInstructions && paper.generalInstructions.length > 0) {
     children.push(
       new Paragraph({
-        spacing: { before: 200, after: 80 },
+        spacing: { before: 180, after: 60 },
         children: [
           new TextRun({
-            text: "General Instructions:",
+            text: "GENERAL INSTRUCTIONS:",
             bold: true,
-            size: 20,
+            size: 19,
             color: "0F172A",
           }),
         ],
@@ -441,12 +587,12 @@ export async function exportPaperToDocxBuffer(
     paper.generalInstructions.forEach((inst, i) => {
       children.push(
         new Paragraph({
-          spacing: { after: 50 },
-          indent: { left: 260 },
+          spacing: { after: 40 },
+          indent: { left: 240 },
           children: [
             new TextRun({
               text: `${i + 1}. ${inst}`,
-              size: 19,
+              size: 18,
               color: "334155",
             }),
           ],
@@ -460,12 +606,12 @@ export async function exportPaperToDocxBuffer(
     children.push(
       new Paragraph({
         heading: HeadingLevel.HEADING_2,
-        spacing: { before: 260, after: 60 },
+        spacing: { before: 240, after: 50 },
         children: [
           new TextRun({
             text: `${section.title}   [${secMarks} Marks]`,
             bold: true,
-            size: 22,
+            size: 21,
             color: "0F172A",
           }),
         ],
@@ -474,12 +620,12 @@ export async function exportPaperToDocxBuffer(
     if (section.description) {
       children.push(
         new Paragraph({
-          spacing: { after: 120 },
+          spacing: { after: 100 },
           children: [
             new TextRun({
               text: section.description,
               italics: true,
-              size: 18,
+              size: 17,
               color: "475569",
             }),
           ],
@@ -487,31 +633,79 @@ export async function exportPaperToDocxBuffer(
       );
     }
 
+    const headerCells: TableCell[] = [
+      new TableCell({
+        width: { size: 9, type: WidthType.PERCENTAGE },
+        shading: { type: ShadingType.CLEAR, fill: "1E293B" },
+        children: [
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            children: [
+              new TextRun({ text: "Q. No.", bold: true, size: 18, color: "FFFFFF" }),
+            ],
+          }),
+        ],
+      }),
+      new TableCell({
+        width: { size: showBloom ? 65 : 79, type: WidthType.PERCENTAGE },
+        shading: { type: ShadingType.CLEAR, fill: "1E293B" },
+        children: [
+          new Paragraph({
+            children: [
+              new TextRun({ text: "Question", bold: true, size: 18, color: "FFFFFF" }),
+            ],
+          }),
+        ],
+      }),
+    ];
+
+    if (showBloom) {
+      headerCells.push(
+        new TableCell({
+          width: { size: 14, type: WidthType.PERCENTAGE },
+          shading: { type: ShadingType.CLEAR, fill: "1E293B" },
+          children: [
+            new Paragraph({
+              alignment: AlignmentType.CENTER,
+              children: [
+                new TextRun({ text: "Bloom's", bold: true, size: 18, color: "FFFFFF" }),
+              ],
+            }),
+          ],
+        })
+      );
+    }
+
+    headerCells.push(
+      new TableCell({
+        width: { size: 12, type: WidthType.PERCENTAGE },
+        shading: { type: ShadingType.CLEAR, fill: "1E293B" },
+        children: [
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            children: [
+              new TextRun({ text: "Marks", bold: true, size: 18, color: "FFFFFF" }),
+            ],
+          }),
+        ],
+      })
+    );
+
     const qRows = section.questions.map((q) => {
       const qParagraphs: Paragraph[] = [
         new Paragraph({
-          spacing: { after: 60 },
-          children: [
-            new TextRun({
-              text: `Q${q.questionNumber}. `,
-              bold: true,
-              size: 20,
-            }),
-            new TextRun({
-              text: q.text,
-              size: 20,
-            }),
-          ],
+          spacing: { after: 50 },
+          children: [new TextRun({ text: q.text, size: 19 })],
         }),
       ];
 
-      if (options.includeMetadataTags) {
+      if (showDifficultyAndTopic) {
         qParagraphs.push(
           new Paragraph({
             spacing: { after: 40 },
             children: [
               new TextRun({
-                text: `[${q.difficulty} · ${q.bloomLevel} · ${q.unitOrTopic}]`,
+                text: `[${q.difficulty} · ${q.unitOrTopic}]`,
                 size: 16,
                 color: "64748B",
               }),
@@ -525,12 +719,12 @@ export async function exportPaperToDocxBuffer(
           const letter = String.fromCharCode(97 + idx);
           qParagraphs.push(
             new Paragraph({
-              indent: { left: 320 },
-              spacing: { after: 30 },
+              indent: { left: 260 },
+              spacing: { after: 25 },
               children: [
                 new TextRun({
                   text: `(${letter}) ${opt}`,
-                  size: 19,
+                  size: 18,
                   color: "334155",
                 }),
               ],
@@ -539,49 +733,100 @@ export async function exportPaperToDocxBuffer(
         });
       }
 
-      return new TableRow({
-        children: [
-          new TableCell({
-            width: { size: 86, type: WidthType.PERCENTAGE },
-            borders: {
-              top: { style: BorderStyle.NONE },
-              bottom: { style: BorderStyle.SINGLE, size: 2, color: "E2E8F0" },
-              left: { style: BorderStyle.NONE },
-              right: { style: BorderStyle.NONE },
-            },
-            children: qParagraphs,
-          }),
+      const rowCells: TableCell[] = [
+        new TableCell({
+          width: { size: 9, type: WidthType.PERCENTAGE },
+          verticalAlign: VerticalAlign.TOP,
+          borders: {
+            top: { style: BorderStyle.SINGLE, size: 4, color: "CBD5E1" },
+            bottom: { style: BorderStyle.SINGLE, size: 4, color: "CBD5E1" },
+            left: { style: BorderStyle.SINGLE, size: 4, color: "CBD5E1" },
+            right: { style: BorderStyle.SINGLE, size: 4, color: "CBD5E1" },
+          },
+          children: [
+            new Paragraph({
+              alignment: AlignmentType.CENTER,
+              children: [
+                new TextRun({ text: `Q${q.questionNumber}`, bold: true, size: 19 }),
+              ],
+            }),
+          ],
+        }),
+        new TableCell({
+          width: { size: showBloom ? 65 : 79, type: WidthType.PERCENTAGE },
+          verticalAlign: VerticalAlign.TOP,
+          borders: {
+            top: { style: BorderStyle.SINGLE, size: 4, color: "CBD5E1" },
+            bottom: { style: BorderStyle.SINGLE, size: 4, color: "CBD5E1" },
+            left: { style: BorderStyle.SINGLE, size: 4, color: "CBD5E1" },
+            right: { style: BorderStyle.SINGLE, size: 4, color: "CBD5E1" },
+          },
+          children: qParagraphs,
+        }),
+      ];
+
+      if (showBloom) {
+        rowCells.push(
           new TableCell({
             width: { size: 14, type: WidthType.PERCENTAGE },
+            verticalAlign: VerticalAlign.TOP,
             borders: {
-              top: { style: BorderStyle.NONE },
-              bottom: { style: BorderStyle.SINGLE, size: 2, color: "E2E8F0" },
-              left: { style: BorderStyle.NONE },
-              right: { style: BorderStyle.NONE },
+              top: { style: BorderStyle.SINGLE, size: 4, color: "CBD5E1" },
+              bottom: { style: BorderStyle.SINGLE, size: 4, color: "CBD5E1" },
+              left: { style: BorderStyle.SINGLE, size: 4, color: "CBD5E1" },
+              right: { style: BorderStyle.SINGLE, size: 4, color: "CBD5E1" },
             },
             children: [
               new Paragraph({
-                alignment: AlignmentType.RIGHT,
+                alignment: AlignmentType.CENTER,
                 children: [
                   new TextRun({
-                    text: `[${q.marks} ${q.marks === 1 ? "Mark" : "Marks"}]`,
+                    text: q.bloomLevel || "—",
                     bold: true,
-                    size: 19,
-                    color: "1E293B",
+                    size: 17,
+                    color: "1E40AF",
                   }),
                 ],
               }),
             ],
-          }),
-        ],
-      });
+          })
+        );
+      }
+
+      rowCells.push(
+        new TableCell({
+          width: { size: 12, type: WidthType.PERCENTAGE },
+          verticalAlign: VerticalAlign.TOP,
+          borders: {
+            top: { style: BorderStyle.SINGLE, size: 4, color: "CBD5E1" },
+            bottom: { style: BorderStyle.SINGLE, size: 4, color: "CBD5E1" },
+            left: { style: BorderStyle.SINGLE, size: 4, color: "CBD5E1" },
+            right: { style: BorderStyle.SINGLE, size: 4, color: "CBD5E1" },
+          },
+          children: [
+            new Paragraph({
+              alignment: AlignmentType.CENTER,
+              children: [
+                new TextRun({
+                  text: `${q.marks}`,
+                  bold: true,
+                  size: 19,
+                  color: "0F172A",
+                }),
+              ],
+            }),
+          ],
+        })
+      );
+
+      return new TableRow({ children: rowCells });
     });
 
     if (qRows.length > 0) {
       children.push(
         new Table({
           width: { size: 100, type: WidthType.PERCENTAGE },
-          rows: qRows,
+          rows: [new TableRow({ children: headerCells, tableHeader: true }), ...qRows],
         })
       );
     }
