@@ -176,21 +176,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       .catch(() => {});
   }, [pathname]);
 
-  const isWorkspaceRoute = pathname?.includes("/workspace");
-
   return (
     <div className="flex min-h-screen bg-slate-50">
       {/* Desktop Sidebar */}
-      <aside
-        className={`hidden shrink-0 lg:block ${
-          isWorkspaceRoute ? "w-56" : "w-64"
-        }`}
-      >
-        <div
-          className={`fixed inset-y-0 left-0 z-30 ${
-            isWorkspaceRoute ? "w-56" : "w-64"
-          }`}
-        >
+      <aside className="hidden w-64 shrink-0 lg:block">
+        <div className="fixed inset-y-0 left-0 z-30 w-64">
           <SidebarContent
             pathname={pathname}
             teacherMeta={teacherMeta}

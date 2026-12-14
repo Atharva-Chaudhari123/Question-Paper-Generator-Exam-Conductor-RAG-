@@ -291,12 +291,12 @@ export default function StudyMaterialsPage() {
             embedded with Gemini, and indexed for Hybrid Vector + BM25 retrieval.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex shrink-0 flex-wrap items-center gap-2.5 lg:flex-nowrap">
           <button
             type="button"
             onClick={handleReindexEmbeddings}
             disabled={reindexing}
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 shadow-xs hover:bg-slate-50 disabled:opacity-50"
+            className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 shadow-xs hover:bg-slate-50 disabled:opacity-50"
           >
             {reindexing ? (
               <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
@@ -311,9 +311,9 @@ export default function StudyMaterialsPage() {
           </button>
           <Link
             href="/generator"
-            className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"
+            className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"
           >
-            <Wand2 className="h-4 w-4" />
+            <Wand2 className="h-4 w-4 shrink-0" />
             Configure Question Paper
           </Link>
         </div>
@@ -430,7 +430,7 @@ export default function StudyMaterialsPage() {
                 type="text"
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
-                placeholder="e.g. Computer Networks, Biology, Physics"
+                placeholder="e.g. Computer Networks, Physics"
                 required
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-hidden"
               />

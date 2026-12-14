@@ -630,39 +630,41 @@ export default function QuestionPaperGeneratorPage() {
                       ))}
                     </select>
                   </div>
-                  <div className="sm:col-span-1">
-                    <label className="block text-[11px] font-semibold text-slate-600">
-                      Count
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={30}
-                      value={sec.questionCount}
-                      onChange={(e) =>
-                        updateSection(idx, {
-                          questionCount: Math.max(1, Number(e.target.value)),
-                        })
-                      }
-                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-900"
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="block text-[11px] font-semibold text-slate-600">
-                      Marks Each
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={50}
-                      value={sec.marksPerQuestion}
-                      onChange={(e) =>
-                        updateSection(idx, {
-                          marksPerQuestion: Math.max(1, Number(e.target.value)),
-                        })
-                      }
-                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-900"
-                    />
+                  <div className="grid grid-cols-2 gap-2 sm:col-span-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600">
+                        Count
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={30}
+                        value={sec.questionCount}
+                        onChange={(e) =>
+                          updateSection(idx, {
+                            questionCount: Math.max(1, Number(e.target.value)),
+                          })
+                        }
+                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600">
+                        Marks
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={50}
+                        value={sec.marksPerQuestion}
+                        onChange={(e) =>
+                          updateSection(idx, {
+                            marksPerQuestion: Math.max(1, Number(e.target.value)),
+                          })
+                        }
+                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                      />
+                    </div>
                   </div>
                   <div className="flex items-center justify-between gap-2 sm:col-span-1 sm:justify-end">
                     <span className="text-xs font-bold text-slate-700 sm:hidden">

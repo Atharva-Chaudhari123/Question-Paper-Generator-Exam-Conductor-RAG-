@@ -78,7 +78,7 @@ function DifficultyPieChart({
     }, []);
 
   return (
-    <div className="mt-3 flex flex-col items-center gap-4 sm:flex-row">
+    <div className="mt-4 flex flex-col items-center gap-5 sm:flex-row">
       <div className="relative h-32 w-32 shrink-0">
         <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90">
           <circle
@@ -113,13 +113,13 @@ function DifficultyPieChart({
         </div>
       </div>
 
-      <div className="w-full space-y-2">
+      <div className="min-w-0 flex-1 space-y-2.5">
         {breakdown.map((d) => (
           <div
             key={d.level}
-            className="flex items-center justify-between gap-2 text-xs"
+            className="flex items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-1.5 text-xs"
           >
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 whitespace-nowrap">
               <span
                 className="h-2.5 w-2.5 shrink-0 rounded-full"
                 style={{ backgroundColor: DIFF_COLORS[d.level] }}
@@ -128,8 +128,9 @@ function DifficultyPieChart({
                 {d.level} ({d.count})
               </span>
             </div>
-            <span className="text-[11px] text-slate-500">
-              {d.percentage}% (target {d.targetPercentage}%)
+            <span className="whitespace-nowrap text-[11px] font-medium text-slate-600">
+              {d.percentage}%{" "}
+              <span className="text-slate-400">(target {d.targetPercentage}%)</span>
             </span>
           </div>
         ))}
@@ -362,20 +363,20 @@ export default function PaperReviewPage({
         </div>
       )}
 
-      {/* Distribution Analytics: Section Marks, Difficulty Pie Chart, Unit Coverage */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+      {/* Distribution Analytics: Section Marks + Difficulty Pie Chart (2-column, natural height) */}
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
         {/* Section Breakdown */}
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
           <h3 className="text-sm font-bold text-slate-900">
             Section-Wise Marks
           </h3>
-          <div className="mt-3 space-y-2.5">
+          <div className="mt-3 space-y-2">
             {validation.sectionBreakdown.map((sec) => (
               <div
                 key={sec.sectionId}
-                className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-xs"
+                className="flex items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2 text-xs"
               >
-                <div className="min-w-0 pr-2">
+                <div className="min-w-0">
                   <p className="truncate font-semibold text-slate-800">
                     {sec.title}
                   </p>
@@ -401,31 +402,39 @@ export default function PaperReviewPage({
             totalQuestions={validation.computedQuestionCount}
           />
         </section>
+      </div>
 
-        {/* Unit Coverage */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+      {/* Unit Coverage (Full-width multi-column grid, zero tall blank space) */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+        <div className="flex items-center justify-between">
           <h3 className="text-sm font-bold text-slate-900">
             Unit / Topic Coverage
           </h3>
-          <div className="mt-3 space-y-2">
-            {validation.unitCoverage.map((u) => (
-              <div
-                key={u.unit}
-                className={`flex items-center justify-between rounded-lg px-3 py-2 text-xs ${
-                  u.covered
-                    ? "bg-emerald-50/70 text-emerald-900"
-                    : "bg-amber-50/70 text-amber-900"
-                }`}
-              >
-                <span className="truncate pr-2 font-medium">{u.unit}</span>
-                <span className="shrink-0 font-bold">
-                  {u.covered ? `${u.questionCount} Q (${u.totalMarks}m)` : "Missing"}
-                </span>
-              </div>
-            ))}
-          </div>
-        </section>
-      </div>
+          <span className="text-xs text-slate-500">
+            {validation.unitCoverage.filter((u) => u.covered).length} /{" "}
+            {validation.unitCoverage.length} unit(s) covered
+          </span>
+        </div>
+        <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          {validation.unitCoverage.map((u) => (
+            <div
+              key={u.unit}
+              className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs ${
+                u.covered
+                  ? "bg-emerald-50/70 text-emerald-900"
+                  : "bg-amber-50/70 text-amber-900"
+              }`}
+            >
+              <span className="truncate font-medium" title={u.unit}>
+                {u.unit}
+              </span>
+              <span className="shrink-0 whitespace-nowrap font-bold">
+                {u.covered ? `${u.questionCount} Q (${u.totalMarks}m)` : "Missing"}
+              </span>
+            </div>
+          ))}
+        </div>
+      </section>
 
       {/* Duplicate Detection Inspector */}
       {validation.duplicatePairs.length > 0 && (
@@ -697,29 +706,29 @@ export default function PaperReviewPage({
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-3">
+          <div className="flex shrink-0 flex-wrap gap-2.5 lg:flex-nowrap">
             <button
               type="button"
               onClick={() => setPreviewOpen(true)}
-              className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-sm font-semibold text-blue-700 shadow-xs hover:bg-blue-100"
+              className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-sm font-semibold text-blue-700 shadow-xs hover:bg-blue-100"
             >
-              <Eye className="h-4 w-4" />
+              <Eye className="h-4 w-4 shrink-0" />
               Preview Paper
             </button>
             <button
               type="button"
               onClick={() => triggerDownload("pdf")}
-              className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-slate-800"
+              className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-slate-800"
             >
-              <Download className="h-4 w-4" />
+              <Download className="h-4 w-4 shrink-0" />
               Export PDF
             </button>
             <button
               type="button"
               onClick={() => triggerDownload("docx")}
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 shadow-xs hover:bg-slate-50"
+              className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 shadow-xs hover:bg-slate-50"
             >
-              <Download className="h-4 w-4 text-blue-600" />
+              <Download className="h-4 w-4 shrink-0 text-blue-600" />
               Export Word (.docx)
             </button>
           </div>

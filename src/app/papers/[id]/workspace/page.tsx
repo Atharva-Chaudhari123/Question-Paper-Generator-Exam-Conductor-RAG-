@@ -47,6 +47,19 @@ const BLOOMS: BloomLevel[] = [
   "Create",
 ];
 
+function renderBoldMarkdown(text: string): React.ReactNode {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, idx) =>
+    part.startsWith("**") && part.endsWith("**") ? (
+      <strong key={idx} className="font-semibold">
+        {part.slice(2, -2)}
+      </strong>
+    ) : (
+      <React.Fragment key={idx}>{part}</React.Fragment>
+    )
+  );
+}
+
 function renumberSections(sections: QuestionPaperContent["sections"]) {
   let num = 1;
   return sections.map((sec) => ({
@@ -400,7 +413,7 @@ export default function WorkspacePage({
       {/* Split Screen Workspace */}
       <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-12">
         {/* LEFT PANEL — AI Co-Author Chat & RAG Inspector */}
-        <aside className="flex min-h-[380px] flex-col border-b border-slate-200 bg-slate-50/70 lg:col-span-4 lg:min-h-0 lg:border-b-0 lg:border-r">
+        <aside className="flex min-h-[380px] flex-col border-b border-slate-200 bg-slate-50/70 lg:col-span-5 lg:min-h-0 lg:border-b-0 lg:border-r">
           {/* Tabs */}
           <div className="flex items-center justify-between border-b border-slate-200 bg-white px-3 py-2">
             <div className="flex rounded-lg bg-slate-100 p-0.5 text-xs font-semibold">
@@ -453,7 +466,7 @@ export default function WorkspacePage({
                           : "border border-slate-200 bg-white text-slate-800"
                       }`}
                     >
-                      <p className="whitespace-pre-wrap">{msg.content}</p>
+                      <p className="whitespace-pre-wrap">{renderBoldMarkdown(msg.content)}</p>
                       {msg.appliedSummary && (
                         <div className="mt-2 inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
                           <Check className="h-3 w-3" />
@@ -475,10 +488,10 @@ export default function WorkspacePage({
               <div className="border-t border-slate-200 bg-white p-3">
                 <div className="mb-2 flex flex-wrap gap-1.5">
                   {[
-                    "Summarize sections & marks",
+                    "Summarize sections",
                     "Make Q2 harder",
-                    "Add a Short Answer question",
-                    "Suggest improvements for this paper",
+                    "Add Short Answer",
+                    "Suggest improvements",
                   ].map((chip) => (
                     <button
                       key={chip}
@@ -619,7 +632,7 @@ export default function WorkspacePage({
         </aside>
 
         {/* RIGHT PANEL — Editable Question Paper Canvas */}
-        <section className="min-h-0 overflow-y-auto bg-slate-100/80 p-4 sm:p-6 lg:col-span-8">
+        <section className="min-h-0 overflow-y-auto bg-slate-100/80 p-4 sm:p-6 lg:col-span-7">
           <div className="mx-auto max-w-4xl rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
             {/* Academic Header Sheet */}
             <div className="border-b-2 border-slate-900 pb-4 text-center">

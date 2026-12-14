@@ -105,9 +105,9 @@ export default function MyQuestionPapersPage() {
 
         <Link
           href="/generator"
-          className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"
+          className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"
         >
-          <Plus className="h-4 w-4" />
+          <Plus className="h-4 w-4 shrink-0" />
           New Question Paper
         </Link>
       </div>
@@ -175,13 +175,13 @@ export default function MyQuestionPapersPage() {
           {papers.map((paper) => (
             <div
               key={paper.id}
-              className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-slate-300 lg:flex-row lg:items-center"
+              className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-slate-300"
             >
-              <div className="min-w-0 space-y-1.5">
-                <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-2.5">
                   <Link
                     href={`/papers/${paper.id}/workspace`}
-                    className="truncate text-base font-bold text-slate-900 hover:text-blue-600"
+                    className="text-base font-bold text-slate-900 hover:text-blue-600"
                   >
                     {paper.title}
                   </Link>
@@ -190,7 +190,12 @@ export default function MyQuestionPapersPage() {
                     {paper.setLabel}
                   </span>
                 </div>
+                <span className="text-xs text-slate-400">
+                  Created {new Date(paper.createdAt).toLocaleDateString()}
+                </span>
+              </div>
 
+              <div className="flex flex-col gap-3 border-t border-slate-100 pt-3">
                 <p className="text-xs text-slate-600">
                   {paper.subject} · {paper.examName} ·{" "}
                   <strong>{paper.totalMarks} Marks</strong> ·{" "}
@@ -198,85 +203,76 @@ export default function MyQuestionPapersPage() {
                   {paper.validation.computedQuestionCount} questions
                 </p>
 
-                <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
-                  <span>
-                    Created {new Date(paper.createdAt).toLocaleDateString()}
-                  </span>
-                  <span>·</span>
-                  <span>
-                    {paper.validation.blockingErrors.length} error(s),{" "}
-                    {paper.validation.warnings.length} warning(s)
-                  </span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      href={`/papers/${paper.id}/workspace`}
+                      className="whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      Open Workspace
+                    </Link>
+                    <Link
+                      href={`/papers/${paper.id}/review`}
+                      className="whitespace-nowrap rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+                    >
+                      Review &amp; Validate
+                    </Link>
+
+                    <button
+                      type="button"
+                      onClick={() => handleDuplicate(paper, "clone")}
+                      disabled={Boolean(duplicatingId)}
+                      className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                      title="Clone as another set (Set B/C)"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                      {duplicatingId === `${paper.id}-clone` ? "Cloning..." : "Clone Set"}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleDuplicate(paper, "ai-variant")}
+                      disabled={Boolean(duplicatingId)}
+                      className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 disabled:opacity-50"
+                      title="Generate fresh non-overlapping AI variant set from RAG"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      {duplicatingId === `${paper.id}-ai-variant`
+                        ? "Generating..."
+                        : "AI Variant Set"}
+                    </button>
+
+                    {paper.status === "Approved" && (
+                      <>
+                        <a
+                          href={`/api/papers/${paper.id}/export?format=pdf&bloom=${Boolean(paper.config?.bloomEnabled)}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                        >
+                          <Download className="h-3.5 w-3.5" /> PDF
+                        </a>
+                        <a
+                          href={`/api/papers/${paper.id}/export?format=docx&bloom=${Boolean(paper.config?.bloomEnabled)}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+                        >
+                          <Download className="h-3.5 w-3.5" /> DOCX
+                        </a>
+                      </>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(paper)}
+                    className="rounded-lg border border-slate-200 p-1.5 text-rose-600 hover:bg-rose-50"
+                    title="Delete paper"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
                 </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <Link
-                  href={`/papers/${paper.id}/workspace`}
-                  className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                  Open Workspace
-                </Link>
-                <Link
-                  href={`/papers/${paper.id}/review`}
-                  className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800"
-                >
-                  Review &amp; Validate
-                </Link>
-
-                <button
-                  type="button"
-                  onClick={() => handleDuplicate(paper, "clone")}
-                  disabled={Boolean(duplicatingId)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-                  title="Clone as another set (Set B/C)"
-                >
-                  <Copy className="h-3.5 w-3.5" />
-                  {duplicatingId === `${paper.id}-clone` ? "Cloning..." : "Clone Set"}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleDuplicate(paper, "ai-variant")}
-                  disabled={Boolean(duplicatingId)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100 disabled:opacity-50"
-                  title="Generate fresh non-overlapping AI variant set from RAG"
-                >
-                  <Sparkles className="h-3.5 w-3.5" />
-                  {duplicatingId === `${paper.id}-ai-variant`
-                    ? "Generating..."
-                    : "AI Variant Set"}
-                </button>
-
-                {paper.status === "Approved" && (
-                  <>
-                    <a
-                      href={`/api/papers/${paper.id}/export?format=pdf&bloom=${Boolean(paper.config?.bloomEnabled)}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
-                    >
-                      <Download className="h-3.5 w-3.5" /> PDF
-                    </a>
-                    <a
-                      href={`/api/papers/${paper.id}/export?format=docx&bloom=${Boolean(paper.config?.bloomEnabled)}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
-                    >
-                      <Download className="h-3.5 w-3.5" /> DOCX
-                    </a>
-                  </>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => handleDelete(paper)}
-                  className="rounded-lg border border-slate-200 p-2 text-rose-600 hover:bg-rose-50"
-                  title="Delete paper"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
               </div>
             </div>
           ))}

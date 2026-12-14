@@ -83,19 +83,19 @@ export default function DashboardPage() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex shrink-0 flex-wrap items-center gap-2.5 lg:flex-nowrap">
             <Link
               href="/materials"
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50"
+              className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50"
             >
-              <Upload className="h-4 w-4 text-slate-500" />
+              <Upload className="h-4 w-4 shrink-0 text-slate-500" />
               Upload Study Material
             </Link>
             <Link
               href="/generator"
-              className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700"
+              className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700"
             >
-              <Wand2 className="h-4 w-4" />
+              <Wand2 className="h-4 w-4 shrink-0" />
               Generate Question Paper
             </Link>
           </div>
@@ -216,7 +216,15 @@ export default function DashboardPage() {
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 p-5 md:grid-cols-3">
+        <div
+          className={`grid grid-cols-1 gap-4 p-5 ${
+            recentDocuments.length === 1
+              ? "md:grid-cols-1"
+              : recentDocuments.length === 2
+                ? "md:grid-cols-2"
+                : "md:grid-cols-3"
+          }`}
+        >
           {recentDocuments.map((doc) => (
             <div
               key={doc.id}
