@@ -3,20 +3,26 @@
 import React, { use, useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  AlertTriangle,
   ArrowLeft,
   Check,
   CheckCircle2,
   Download,
   Edit3,
+  Eye,
   FileDown,
   RefreshCw,
-  ShieldAlert,
   ShieldCheck,
   Trash2,
 } from "lucide-react";
+import { PaperPreviewModal } from "@/components/PaperPreviewModal";
 import { DifficultyBadge, PaperStatusBadge } from "@/components/StatusBadges";
-import { QuestionItem, QuestionPaperContent, QuestionPaperRecord } from "@/lib/types";
+import {
+  DifficultyLevel,
+  QuestionItem,
+  QuestionPaperContent,
+  QuestionPaperRecord,
+  ValidationReport,
+} from "@/lib/types";
 
 function renumberSections(sections: QuestionPaperContent["sections"]) {
   let num = 1;
@@ -24,6 +30,112 @@ function renumberSections(sections: QuestionPaperContent["sections"]) {
     ...sec,
     questions: sec.questions.map((q) => ({ ...q, questionNumber: num++ })),
   }));
+}
+
+const DIFF_COLORS: Record<DifficultyLevel, string> = {
+  Easy: "#10B981",
+  Medium: "#F59E0B",
+  Hard: "#F43F5E",
+};
+
+function DifficultyPieChart({
+  breakdown,
+  totalQuestions,
+}: {
+  breakdown: ValidationReport["difficultyBreakdown"];
+  totalQuestions: number;
+}) {
+  const radius = 44;
+  const circumference = 2 * Math.PI * radius;
+  const totalCount =
+    breakdown.reduce((sum, item) => sum + item.count, 0) || 1;
+
+  const segments = breakdown
+    .filter((d) => d.count > 0)
+    .reduce<
+      Array<{
+        level: DifficultyLevel;
+        count: number;
+        percentage: number;
+        targetPercentage: number;
+        strokeLength: number;
+        offset: number;
+        color: string;
+      }>
+    >((acc, d) => {
+      const prev = acc[acc.length - 1];
+      const offset = prev ? prev.offset + prev.strokeLength : 0;
+      const strokeLength = (d.count / totalCount) * circumference;
+      return [
+        ...acc,
+        {
+          ...d,
+          strokeLength,
+          offset,
+          color: DIFF_COLORS[d.level],
+        },
+      ];
+    }, []);
+
+  return (
+    <div className="mt-3 flex flex-col items-center gap-4 sm:flex-row">
+      <div className="relative h-32 w-32 shrink-0">
+        <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90">
+          <circle
+            cx="60"
+            cy="60"
+            r={radius}
+            fill="transparent"
+            stroke="#F1F5F9"
+            strokeWidth="20"
+          />
+          {segments.map((seg) => (
+            <circle
+              key={seg.level}
+              cx="60"
+              cy="60"
+              r={radius}
+              fill="transparent"
+              stroke={seg.color}
+              strokeWidth="20"
+              strokeDasharray={`${seg.strokeLength} ${circumference}`}
+              strokeDashoffset={-seg.offset}
+            />
+          ))}
+        </svg>
+        <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+          <span className="text-lg font-bold text-slate-900">
+            {totalQuestions}
+          </span>
+          <span className="text-[10px] font-medium text-slate-500">
+            Questions
+          </span>
+        </div>
+      </div>
+
+      <div className="w-full space-y-2">
+        {breakdown.map((d) => (
+          <div
+            key={d.level}
+            className="flex items-center justify-between gap-2 text-xs"
+          >
+            <div className="flex items-center gap-2">
+              <span
+                className="h-2.5 w-2.5 shrink-0 rounded-full"
+                style={{ backgroundColor: DIFF_COLORS[d.level] }}
+              />
+              <span className="font-semibold text-slate-700">
+                {d.level} ({d.count})
+              </span>
+            </div>
+            <span className="text-[11px] text-slate-500">
+              {d.percentage}% (target {d.targetPercentage}%)
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 export default function PaperReviewPage({
@@ -37,6 +149,7 @@ export default function PaperReviewPage({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [approvingPaper, setApprovingPaper] = useState(false);
   const [editingQ, setEditingQ] = useState<QuestionItem | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   // Export options
   const [includeAnswerKey, setIncludeAnswerKey] = useState(false);
@@ -168,7 +281,7 @@ export default function PaperReviewPage({
   if (loading) {
     return (
       <div className="mx-auto max-w-6xl px-6 py-12 text-sm text-slate-500">
-        Running validation checks...
+        Loading question paper review...
       </div>
     );
   }
@@ -249,126 +362,7 @@ export default function PaperReviewPage({
         </div>
       )}
 
-      {/* KPI Strip */}
-      <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-          <p className="text-xs font-semibold text-slate-500">Total Marks</p>
-          <p
-            className={`mt-1 text-2xl font-bold ${
-              validation.computedTotalMarks === validation.configuredTotalMarks
-                ? "text-emerald-600"
-                : "text-rose-600"
-            }`}
-          >
-            {validation.computedTotalMarks} / {validation.configuredTotalMarks}
-          </p>
-          <p className="text-[11px] text-slate-500">Deterministic marks sum</p>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-          <p className="text-xs font-semibold text-slate-500">Question Count</p>
-          <p className="mt-1 text-2xl font-bold text-slate-900">
-            {validation.computedQuestionCount} / {validation.configuredQuestionCount}
-          </p>
-          <p className="text-[11px] text-slate-500">
-            Across {validation.sectionBreakdown.length} sections
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-          <p className="text-xs font-semibold text-slate-500">
-            Teacher Sign-Off
-          </p>
-          <p className="mt-1 text-2xl font-bold text-slate-900">
-            {validation.approvedQuestionCount} / {validation.computedQuestionCount}
-          </p>
-          <p className="text-[11px] text-slate-500">
-            {validation.unapprovedQuestionCount} awaiting verification
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-          <p className="text-xs font-semibold text-slate-500">
-            Validation Health
-          </p>
-          <p className="mt-1 text-2xl font-bold text-slate-900">
-            {validation.blockingErrors.length} Errors · {validation.warnings.length}{" "}
-            Warn
-          </p>
-          <p className="text-[11px] text-slate-500">
-            {validation.duplicatePairs.length} similarity alert(s)
-          </p>
-        </div>
-      </section>
-
-      {/* Blocking Errors vs Warnings */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {/* Blocking Errors */}
-        <section className="rounded-2xl border border-rose-200 bg-white p-5 shadow-xs">
-          <div className="flex items-center gap-2">
-            <ShieldAlert className="h-5 w-5 text-rose-600" />
-            <h2 className="text-sm font-bold text-slate-900">
-              Blocking Errors ({validation.blockingErrors.length})
-            </h2>
-          </div>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Must be resolved before the paper can be approved.
-          </p>
-
-          {validation.blockingErrors.length === 0 ? (
-            <div className="mt-4 flex items-center gap-2 rounded-xl bg-emerald-50 p-3.5 text-xs font-medium text-emerald-700">
-              <CheckCircle2 className="h-4 w-4 shrink-0" />
-              Zero blocking errors! Marks, sections, and MCQ integrity checks pass.
-            </div>
-          ) : (
-            <div className="mt-3 space-y-2.5">
-              {validation.blockingErrors.map((err) => (
-                <div
-                  key={err.id}
-                  className="rounded-xl border border-rose-200 bg-rose-50/70 p-3"
-                >
-                  <p className="text-xs font-bold text-rose-800">{err.title}</p>
-                  <p className="mt-0.5 text-xs text-rose-700">{err.description}</p>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-
-        {/* Warnings */}
-        <section className="rounded-2xl border border-amber-200 bg-white p-5 shadow-xs">
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="h-5 w-5 text-amber-600" />
-            <h2 className="text-sm font-bold text-slate-900">
-              Review Warnings ({validation.warnings.length})
-            </h2>
-          </div>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Advisory checks for syllabus coverage, difficulty balance, and teacher review.
-          </p>
-
-          {validation.warnings.length === 0 ? (
-            <div className="mt-4 flex items-center gap-2 rounded-xl bg-emerald-50 p-3.5 text-xs font-medium text-emerald-700">
-              <CheckCircle2 className="h-4 w-4 shrink-0" />
-              No warnings — syllabus, difficulty, and review status are aligned.
-            </div>
-          ) : (
-            <div className="mt-3 max-h-60 space-y-2 overflow-y-auto pr-1">
-              {validation.warnings.map((warn) => (
-                <div
-                  key={warn.id}
-                  className="rounded-xl border border-amber-200 bg-amber-50/70 p-3"
-                >
-                  <p className="text-xs font-bold text-amber-900">{warn.title}</p>
-                  <p className="mt-0.5 text-xs text-amber-800">{warn.description}</p>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-      </div>
-
-      {/* Distribution Analytics: Section Marks, Difficulty, Unit Coverage */}
+      {/* Distribution Analytics: Section Marks, Difficulty Pie Chart, Unit Coverage */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {/* Section Breakdown */}
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
@@ -397,37 +391,15 @@ export default function PaperReviewPage({
           </div>
         </section>
 
-        {/* Difficulty Breakdown */}
+        {/* Difficulty Pie Chart */}
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
           <h3 className="text-sm font-bold text-slate-900">
             Difficulty Distribution
           </h3>
-          <div className="mt-3 space-y-3">
-            {validation.difficultyBreakdown.map((d) => (
-              <div key={d.level}>
-                <div className="flex justify-between text-xs">
-                  <span className="font-semibold text-slate-700">
-                    {d.level} ({d.count})
-                  </span>
-                  <span className="text-slate-500">
-                    Actual {d.percentage}% · Target {d.targetPercentage}%
-                  </span>
-                </div>
-                <div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-100">
-                  <div
-                    className={`h-full rounded-full ${
-                      d.level === "Easy"
-                        ? "bg-emerald-500"
-                        : d.level === "Medium"
-                          ? "bg-amber-500"
-                          : "bg-rose-500"
-                    }`}
-                    style={{ width: `${Math.min(100, d.percentage)}%` }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
+          <DifficultyPieChart
+            breakdown={validation.difficultyBreakdown}
+            totalQuestions={validation.computedQuestionCount}
+          />
         </section>
 
         {/* Unit Coverage */}
@@ -642,7 +614,46 @@ export default function PaperReviewPage({
         </div>
       </section>
 
-      {/* Export Panel */}
+      {/* Bottom Summary Strip: Total Marks, Question Count, Teacher Sign-Off */}
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+          <p className="text-xs font-semibold text-slate-500">Total Marks</p>
+          <p
+            className={`mt-1 text-2xl font-bold ${
+              validation.computedTotalMarks === validation.configuredTotalMarks
+                ? "text-emerald-600"
+                : "text-rose-600"
+            }`}
+          >
+            {validation.computedTotalMarks} / {validation.configuredTotalMarks}
+          </p>
+          <p className="text-[11px] text-slate-500">Deterministic marks sum</p>
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+          <p className="text-xs font-semibold text-slate-500">Question Count</p>
+          <p className="mt-1 text-2xl font-bold text-slate-900">
+            {validation.computedQuestionCount} / {validation.configuredQuestionCount}
+          </p>
+          <p className="text-[11px] text-slate-500">
+            Across {validation.sectionBreakdown.length} sections
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+          <p className="text-xs font-semibold text-slate-500">
+            Teacher Sign-Off
+          </p>
+          <p className="mt-1 text-2xl font-bold text-slate-900">
+            {validation.approvedQuestionCount} / {validation.computedQuestionCount}
+          </p>
+          <p className="text-[11px] text-slate-500">
+            {validation.unapprovedQuestionCount} awaiting verification
+          </p>
+        </div>
+      </section>
+
+      {/* Export Panel with Preview Button */}
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
         <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
           <div>
@@ -653,7 +664,7 @@ export default function PaperReviewPage({
             <p className="mt-1 text-xs text-slate-600">
               {record.status === "Approved"
                 ? "This paper is approved and ready for official academic distribution."
-                : "Approve the question paper above before official export (draft preview downloads are also enabled)."}
+                : "Preview the formatted paper and approve above before official export."}
             </p>
             <div className="mt-3 flex flex-wrap gap-4">
               <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
@@ -689,6 +700,14 @@ export default function PaperReviewPage({
           <div className="flex flex-wrap gap-3">
             <button
               type="button"
+              onClick={() => setPreviewOpen(true)}
+              className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-sm font-semibold text-blue-700 shadow-xs hover:bg-blue-100"
+            >
+              <Eye className="h-4 w-4" />
+              Preview Paper
+            </button>
+            <button
+              type="button"
               onClick={() => triggerDownload("pdf")}
               className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-slate-800"
             >
@@ -706,6 +725,17 @@ export default function PaperReviewPage({
           </div>
         </div>
       </section>
+
+      {/* Print Preview Popup Modal */}
+      <PaperPreviewModal
+        open={previewOpen}
+        onClose={() => setPreviewOpen(false)}
+        paper={paper}
+        includeBloom={includeBloom}
+        includeAnswerKey={includeAnswerKey}
+        includeTags={includeTags}
+        onExport={triggerDownload}
+      />
     </div>
   );
 }
