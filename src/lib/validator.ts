@@ -1,3 +1,6 @@
+import crypto from "node:crypto";
+import { embedTexts, hasGeminiKey } from "./gemini";
+import { cosineSimilarity } from "./rag";
 import {
   BloomLevel,
   DifficultyLevel,
@@ -10,52 +13,34 @@ import {
 } from "./types";
 
 const STOP_WORDS = new Set([
-  "the",
-  "a",
-  "an",
-  "and",
-  "or",
-  "but",
-  "in",
-  "on",
-  "at",
-  "to",
-  "for",
-  "of",
-  "with",
-  "by",
-  "from",
-  "is",
-  "are",
-  "was",
-  "were",
-  "be",
-  "been",
-  "what",
-  "which",
-  "how",
-  "why",
-  "when",
-  "where",
-  "explain",
-  "describe",
-  "define",
-  "discuss",
-  "compare",
-  "contrast",
-  "following",
-  "state",
-  "write",
-  "short",
-  "note",
+  "the", "a", "an", "and", "or", "but", "in", "on", "at", "to", "for", "of",
+  "with", "by", "from", "is", "are", "was", "were", "be", "been", "what",
+  "which", "how", "why", "when", "where", "explain", "describe", "define",
+  "discuss", "compare", "contrast", "following", "state", "write", "short",
+  "note", "illustrate", "demonstrate", "analyze", "evaluate", "diagram",
+  "neat", "concept", "concepts", "role", "mechanism", "principle", "using",
+  "between", "within", "operates", "highlighting", "key", "trade", "offs",
+  "reference", "statement", "accurately", "characterizes", "correctly",
+  "applies", "question", "questions", "answer", "suitable", "example",
 ]);
 
-function normalizeTokens(text: string): string[] {
+const questionEmbeddingCache = new Map<string, number[]>();
+
+function cacheKeyForQuestion(text: string): string {
+  return crypto
+    .createHash("sha256")
+    .update(text.trim().toLowerCase())
+    .digest("hex");
+}
+
+function normalizeTokens(text: string, subjectWords?: Set<string>): string[] {
   return text
     .toLowerCase()
     .replace(/[^a-z0-9\s]/g, " ")
     .split(/\s+/)
-    .filter((t) => t.length > 2 && !STOP_WORDS.has(t));
+    .filter(
+      (t) => t.length > 2 && !STOP_WORDS.has(t) && !subjectWords?.has(t)
+    );
 }
 
 function buildBigrams(tokens: string[]): Set<string> {
@@ -66,9 +51,23 @@ function buildBigrams(tokens: string[]): Set<string> {
   return bigrams;
 }
 
-export function computeQuestionSimilarity(textA: string, textB: string): number {
-  const tokensA = normalizeTokens(textA);
-  const tokensB = normalizeTokens(textB);
+export function computeQuestionSimilarity(
+  textA: string,
+  textB: string,
+  subjectHint?: string
+): number {
+  const subjectWords = subjectHint
+    ? new Set(
+        subjectHint
+          .toLowerCase()
+          .replace(/[^a-z0-9\s]/g, " ")
+          .split(/\s+/)
+          .filter((w) => w.length > 2)
+      )
+    : undefined;
+
+  const tokensA = normalizeTokens(textA, subjectWords);
+  const tokensB = normalizeTokens(textB, subjectWords);
   if (tokensA.length === 0 || tokensB.length === 0) return 0;
 
   const setA = new Set(tokensA);
@@ -94,7 +93,8 @@ export function computeQuestionSimilarity(textA: string, textB: string): number 
 
 export function validateQuestionPaper(
   paper: QuestionPaperContent,
-  config: QuestionPaperConfig
+  config: QuestionPaperConfig,
+  semanticEmbeddings?: Map<string, number[]>
 ): ValidationReport {
   const blockingErrors: ValidationIssue[] = [];
   const warnings: ValidationIssue[] = [];
@@ -233,19 +233,58 @@ export function validateQuestionPaper(
     });
   }
 
-  // Pairwise duplicate & similarity detection
+  // Pairwise duplicate & similarity detection (Semantic embeddings + lexical check)
+  const subjectHint = config.subject || paper.header.subject;
   for (let i = 0; i < allQuestions.length; i++) {
     for (let j = i + 1; j < allQuestions.length; j++) {
       const a = allQuestions[i];
       const b = allQuestions[j];
-      const similarity = computeQuestionSimilarity(a.question.text, b.question.text);
-      if (similarity >= 0.78) {
+      const vecA = semanticEmbeddings?.get(a.question.id);
+      const vecB = semanticEmbeddings?.get(b.question.id);
+      const semanticScore =
+        vecA && vecB
+          ? Number(Math.max(0, cosineSimilarity(vecA, vecB)).toFixed(2))
+          : null;
+      const lexicalScore = computeQuestionSimilarity(
+        a.question.text,
+        b.question.text,
+        subjectHint
+      );
+
+      let detectedSeverity: "error" | "warning" | null = null;
+      let detectedScore = 0;
+      let detectedMethod: "semantic" | "lexical" = "lexical";
+
+      if (semanticScore !== null) {
+        if (semanticScore >= 0.88) {
+          detectedSeverity = "error";
+          detectedScore = semanticScore;
+          detectedMethod = "semantic";
+        } else if (semanticScore >= 0.78) {
+          detectedSeverity = "warning";
+          detectedScore = semanticScore;
+          detectedMethod = "semantic";
+        }
+      }
+
+      if (lexicalScore >= 0.78 && detectedSeverity !== "error") {
+        detectedSeverity = "error";
+        detectedScore = Math.max(detectedScore, lexicalScore);
+        detectedMethod = "lexical";
+      } else if (lexicalScore >= 0.58 && detectedSeverity === null) {
+        detectedSeverity = "warning";
+        detectedScore = lexicalScore;
+        detectedMethod = "lexical";
+      }
+
+      if (detectedSeverity === "error") {
         duplicatePairs.push({
           questionAId: a.question.id,
           questionANumber: a.label,
           questionBId: b.question.id,
           questionBNumber: b.label,
-          similarity,
+          similarity: detectedScore,
+          method: detectedMethod,
           severity: "error",
           excerptA: a.question.text.slice(0, 120),
           excerptB: b.question.text.slice(0, 120),
@@ -255,16 +294,19 @@ export function validateQuestionPaper(
           severity: "error",
           code: "DUPLICATE_QUESTION",
           title: `Near-duplicate questions detected (${a.label} & ${b.label})`,
-          description: `${Math.round(similarity * 100)}% textual overlap detected. Replace or regenerate one of these questions.`,
+          description: `${Math.round(detectedScore * 100)}% ${
+            detectedMethod === "semantic" ? "semantic meaning" : "textual"
+          } overlap detected. Replace or regenerate one of these questions.`,
           questionIds: [a.question.id, b.question.id],
         });
-      } else if (similarity >= 0.5) {
+      } else if (detectedSeverity === "warning") {
         duplicatePairs.push({
           questionAId: a.question.id,
           questionANumber: a.label,
           questionBId: b.question.id,
           questionBNumber: b.label,
-          similarity,
+          similarity: detectedScore,
+          method: detectedMethod,
           severity: "warning",
           excerptA: a.question.text.slice(0, 120),
           excerptB: b.question.text.slice(0, 120),
@@ -273,8 +315,10 @@ export function validateQuestionPaper(
           id: `warn-sim-${a.question.id}-${b.question.id}`,
           severity: "warning",
           code: "SIMILAR_QUESTION",
-          title: `Similar topic wording (${a.label} & ${b.label})`,
-          description: `${Math.round(similarity * 100)}% overlap detected. Verify both questions test distinct concepts.`,
+          title: `Similar concept or wording (${a.label} & ${b.label})`,
+          description: `${Math.round(detectedScore * 100)}% ${
+            detectedMethod === "semantic" ? "semantic" : "textual"
+          } overlap detected. Verify both questions test distinct concepts.`,
           questionIds: [a.question.id, b.question.id],
         });
       }
@@ -407,4 +451,53 @@ export function validateQuestionPaper(
     warnings,
     validatedAt: new Date().toISOString(),
   };
+}
+
+export async function validateQuestionPaperSemantic(
+  paper: QuestionPaperContent,
+  config: QuestionPaperConfig
+): Promise<ValidationReport> {
+  const questions = paper.sections.flatMap((sec) => sec.questions);
+  if (!hasGeminiKey() || questions.length < 2) {
+    return validateQuestionPaper(paper, config);
+  }
+
+  const semanticEmbeddings = new Map<string, number[]>();
+  const missing: Array<{ id: string; text: string; key: string }> = [];
+
+  for (const q of questions) {
+    const cleanText = q.text?.trim();
+    if (!cleanText) continue;
+    const key = cacheKeyForQuestion(cleanText);
+    const cached = questionEmbeddingCache.get(key);
+    if (cached) {
+      semanticEmbeddings.set(q.id, cached);
+    } else {
+      missing.push({ id: q.id, text: cleanText, key });
+    }
+  }
+
+  if (missing.length > 0) {
+    try {
+      const vectors = await embedTexts(missing.map((m) => m.text));
+      missing.forEach((item, idx) => {
+        const vec = vectors[idx];
+        if (vec && vec.length > 0) {
+          semanticEmbeddings.set(item.id, vec);
+          if (questionEmbeddingCache.size >= 500) {
+            const oldestKey = questionEmbeddingCache.keys().next().value;
+            if (oldestKey) questionEmbeddingCache.delete(oldestKey);
+          }
+          questionEmbeddingCache.set(item.key, vec);
+        }
+      });
+    } catch (err) {
+      console.warn(
+        "[validateQuestionPaperSemantic] Embedding check skipped:",
+        err instanceof Error ? err.message : String(err)
+      );
+    }
+  }
+
+  return validateQuestionPaper(paper, config, semanticEmbeddings);
 }

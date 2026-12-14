@@ -18,7 +18,7 @@ import {
   logActivity,
 } from "@/lib/repositories";
 import { QuestionPaperConfig } from "@/lib/types";
-import { validateQuestionPaper } from "@/lib/validator";
+import { validateQuestionPaperSemantic } from "@/lib/validator";
 
 export async function GET(req: NextRequest) {
   try {
@@ -85,7 +85,7 @@ export async function POST(req: NextRequest) {
         defaultInstructions: teacher.defaultInstructions,
       });
 
-      const validation = validateQuestionPaper(paper, enrichedConfig);
+      const validation = await validateQuestionPaperSemantic(paper, enrichedConfig);
       const paperId = `paper-${crypto.randomUUID().slice(0, 8)}`;
       const now = new Date().toISOString();
 

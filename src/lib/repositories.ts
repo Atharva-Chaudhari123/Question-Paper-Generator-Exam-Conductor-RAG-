@@ -13,7 +13,7 @@ import {
   TeacherProfile,
   ValidationReport,
 } from "./types";
-import { validateQuestionPaper } from "./validator";
+import { validateQuestionPaperSemantic } from "./validator";
 
 function mapDocumentRow(row: Record<string, unknown>): StudyDocument {
   return {
@@ -174,13 +174,16 @@ export async function saveQuestionPaperUpdate(params: {
   status?: PaperStatus;
   title?: string;
   setLabel?: string;
+  precomputedValidation?: ValidationReport;
 }): Promise<QuestionPaperRecord | null> {
   const existing = await getQuestionPaperById(params.teacherId, params.paperId);
   if (!existing) return null;
 
   const nextConfig = params.config || existing.config;
   const nextPaper = params.paper;
-  const nextValidation = validateQuestionPaper(nextPaper, nextConfig);
+  const nextValidation =
+    params.precomputedValidation ||
+    (await validateQuestionPaperSemantic(nextPaper, nextConfig));
   const nextStatus: PaperStatus = params.status || existing.status;
   const nextTitle =
     params.title ?? existing.title ?? `${nextPaper.header.subject} — ${nextPaper.header.examName}`;

@@ -12,7 +12,7 @@ import {
   getQuestionPaperById,
   logActivity,
 } from "@/lib/repositories";
-import { validateQuestionPaper } from "@/lib/validator";
+import { validateQuestionPaperSemantic } from "@/lib/validator";
 
 export async function POST(
   req: NextRequest,
@@ -87,7 +87,7 @@ export async function POST(
         );
       }
 
-      const validation = validateQuestionPaper(nextPaper, clonedConfig);
+      const validation = await validateQuestionPaperSemantic(nextPaper, clonedConfig);
 
       await execute(
         `INSERT INTO question_papers (

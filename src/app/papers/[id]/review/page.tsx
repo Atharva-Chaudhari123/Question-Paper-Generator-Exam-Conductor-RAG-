@@ -462,7 +462,8 @@ export default function PaperReviewPage({
                         : "bg-amber-100 text-amber-800"
                     }`}
                   >
-                    {Math.round(pair.similarity * 100)}% Match
+                    {Math.round(pair.similarity * 100)}%{" "}
+                    {pair.method === "semantic" ? "Semantic" : "Text"} Match
                   </span>
                 </div>
                 <div className="md:col-span-5 flex items-center justify-between gap-2">

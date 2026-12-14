@@ -210,6 +210,7 @@ export interface DuplicatePair {
   questionBId: string;
   questionBNumber: string;
   similarity: number;
+  method?: "semantic" | "lexical";
   severity: "error" | "warning";
   excerptA: string;
   excerptB: string;

@@ -13,7 +13,7 @@ import {
   saveQuestionPaperUpdate,
 } from "@/lib/repositories";
 import { PaperStatus, QuestionPaperConfig, QuestionPaperContent } from "@/lib/types";
-import { validateQuestionPaper } from "@/lib/validator";
+import { validateQuestionPaperSemantic } from "@/lib/validator";
 
 export async function GET(
   _req: NextRequest,
@@ -48,68 +48,71 @@ export async function PATCH(
   ctx: { params: Promise<{ id: string }> }
 ) {
   try {
-    const teacherId = await getCurrentTeacherId();
-    const { id } = await ctx.params;
-    const existing = await getQuestionPaperById(teacherId, id);
-    if (!existing) {
-      return NextResponse.json({ error: "Question paper not found." }, { status: 404 });
-    }
+    return await withTeacherAiContext(async (teacher) => {
+      const teacherId = teacher.id;
+      const { id } = await ctx.params;
+      const existing = await getQuestionPaperById(teacherId, id);
+      if (!existing) {
+        return NextResponse.json({ error: "Question paper not found." }, { status: 404 });
+      }
 
-    const body = (await req.json()) as {
-      paper?: QuestionPaperContent;
-      config?: QuestionPaperConfig;
-      status?: PaperStatus;
-      title?: string;
-      approveAllQuestions?: boolean;
-    };
+      const body = (await req.json()) as {
+        paper?: QuestionPaperContent;
+        config?: QuestionPaperConfig;
+        status?: PaperStatus;
+        title?: string;
+        approveAllQuestions?: boolean;
+      };
 
-    const nextPaper = body.paper || existing.paper;
-    const nextConfig = body.config || existing.config;
+      const nextPaper = body.paper || existing.paper;
+      const nextConfig = body.config || existing.config;
 
-    if (body.approveAllQuestions) {
-      nextPaper.sections = nextPaper.sections.map((sec) => ({
-        ...sec,
-        questions: sec.questions.map((q) => ({
-          ...q,
-          approved: true,
-          needsReview: false,
-        })),
-      }));
-    }
+      if (body.approveAllQuestions) {
+        nextPaper.sections = nextPaper.sections.map((sec) => ({
+          ...sec,
+          questions: sec.questions.map((q) => ({
+            ...q,
+            approved: true,
+            needsReview: false,
+          })),
+        }));
+      }
 
-    const validation = validateQuestionPaper(nextPaper, nextConfig);
+      const validation = await validateQuestionPaperSemantic(nextPaper, nextConfig);
 
-    if (body.status === "Approved" && validation.blockingErrors.length > 0) {
-      return NextResponse.json(
-        {
-          error:
-            "Cannot approve question paper while blocking validation errors exist.",
-          validation,
-        },
-        { status: 400 }
-      );
-    }
+      if (body.status === "Approved" && validation.blockingErrors.length > 0) {
+        return NextResponse.json(
+          {
+            error:
+              "Cannot approve question paper while blocking validation errors exist.",
+            validation,
+          },
+          { status: 400 }
+        );
+      }
 
-    const updated = await saveQuestionPaperUpdate({
-      teacherId,
-      paperId: id,
-      paper: nextPaper,
-      config: nextConfig,
-      status: body.status,
-      title: body.title,
-    });
-
-    if (body.status && body.status !== existing.status) {
-      await logActivity({
+      const updated = await saveQuestionPaperUpdate({
         teacherId,
-        action: body.status.toLowerCase(),
-        entityType: "paper",
-        entityId: id,
-        summary: `Marked "${updated?.title}" as ${body.status}`,
+        paperId: id,
+        paper: nextPaper,
+        config: nextConfig,
+        status: body.status,
+        title: body.title,
+        precomputedValidation: validation,
       });
-    }
 
-    return NextResponse.json({ paper: updated });
+      if (body.status && body.status !== existing.status) {
+        await logActivity({
+          teacherId,
+          action: body.status.toLowerCase(),
+          entityType: "paper",
+          entityId: id,
+          summary: `Marked "${updated?.title}" as ${body.status}`,
+        });
+      }
+
+      return NextResponse.json({ paper: updated });
+    });
   } catch (error) {
     return apiErrorResponse(
       error,
