@@ -5,6 +5,8 @@ import Link from "next/link";
 import {
   AlertTriangle,
   ArrowRight,
+  BookOpen,
+  FileText,
   Plus,
   RefreshCw,
   Sparkles,
@@ -131,80 +133,53 @@ export default function DashboardPage() {
   return (
     <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
       {/* Welcome Banner */}
-      <section className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+      <section className="relative overflow-hidden rounded-3xl border border-slate-200/80 bg-white p-6 shadow-[0_8px_30px_rgb(9,36,94,0.04)] transition-all duration-300 hover:shadow-[0_12px_32px_rgb(23,105,245,0.07)] sm:p-7">
         <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
           <div className="space-y-1.5">
-            <div className="inline-flex items-center gap-2 rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-[#1769F5]/10 px-3 py-1 text-xs font-semibold text-[#1769F5]">
               <Sparkles className="h-3.5 w-3.5" />
               <span>
                 {teacher.designation} · {teacher.department}
               </span>
             </div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+            <h1 className="text-2xl font-bold tracking-tight text-[#09245E] sm:text-3xl">
               Welcome back, {teacher.name}
             </h1>
-            <p className="max-w-2xl text-sm text-slate-600">
-              Upload syllabi and lecture notes, configure structured exam blueprints,
-              co-author papers with RAG-grounded AI, and export validated PDF &amp;
-              Word papers.
-            </p>
           </div>
 
           <div className="flex shrink-0 flex-wrap items-center gap-2.5 lg:flex-nowrap">
             <Link
               href="/materials"
-              className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50"
+              className="inline-flex items-center gap-2 whitespace-nowrap rounded-2xl border border-slate-200 bg-slate-50/70 px-4 py-2.5 text-sm font-semibold text-[#09245E] transition-all duration-200 hover:-translate-y-0.5 hover:bg-white hover:shadow-xs"
             >
-              <Upload className="h-4 w-4 shrink-0 text-slate-500" />
+              <Upload className="h-4 w-4 shrink-0 text-[#1769F5]" />
               Upload Study Material
             </Link>
             <Link
               href="/flow"
-              className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700"
+              className="inline-flex items-center gap-2 whitespace-nowrap rounded-2xl bg-[#1769F5] px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-[#1769F5]/20 transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-700 hover:shadow-lg hover:shadow-[#1769F5]/25"
             >
               <Wand2 className="h-4 w-4 shrink-0" />
               Generate Question Paper
             </Link>
           </div>
         </div>
-
-        {/* Workflow Pipeline Indicator */}
-        <div className="mt-6 grid grid-cols-2 gap-2 border-t border-slate-100 pt-4 sm:grid-cols-5">
-          {[
-            { step: "1", label: "Upload Materials", href: "/materials" },
-            { step: "2", label: "Configure Blueprint", href: "/generator" },
-            { step: "3", label: "AI Workspace", href: "/papers" },
-            { step: "4", label: "Review & Validate", href: "/papers" },
-            { step: "5", label: "Approve & Export", href: "/papers" },
-          ].map((item) => (
-            <Link
-              key={item.step}
-              href={item.href}
-              className="group flex items-center gap-2 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2 text-xs font-medium text-slate-600 transition hover:border-blue-200 hover:bg-blue-50/60 hover:text-blue-700"
-            >
-              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white text-[11px] font-bold text-slate-700 ring-1 ring-slate-200 group-hover:bg-blue-600 group-hover:text-white group-hover:ring-blue-600">
-                {item.step}
-              </span>
-              <span className="truncate">{item.label}</span>
-            </Link>
-          ))}
-        </div>
       </section>
 
-      {/* Recent Question Papers (shrink-to-fit row height) */}
-      <section className="rounded-xl border border-slate-200 bg-white shadow-xs">
-        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-          <div>
-            <h2 className="text-base font-bold text-slate-900">
+      {/* Recent Question Papers */}
+      <section className="overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-[0_8px_30px_rgb(9,36,94,0.04)] transition-all duration-300 hover:shadow-[0_12px_32px_rgb(23,105,245,0.07)]">
+        <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-[#09245E] text-white">
+              <FileText className="h-3.5 w-3.5" />
+            </span>
+            <h2 className="text-base font-bold text-[#09245E]">
               Recent Question Papers
             </h2>
-            <p className="text-xs text-slate-500">
-              Continue editing in AI Workspace, validate, or export approved sets
-            </p>
           </div>
           <Link
             href="/papers"
-            className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700"
+            className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold text-[#1769F5] transition hover:bg-[#1769F5]/10"
           >
             View all <ArrowRight className="h-3.5 w-3.5" />
           </Link>
@@ -214,8 +189,8 @@ export default function DashboardPage() {
           <div className="p-8 text-center">
             <p className="text-sm text-slate-500">No question papers yet.</p>
             <Link
-              href="/generator"
-              className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white"
+              href="/flow"
+              className="mt-3 inline-flex items-center gap-1.5 rounded-2xl bg-[#1769F5] px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-700"
             >
               <Plus className="h-3.5 w-3.5" /> Create your first paper
             </Link>
@@ -225,13 +200,13 @@ export default function DashboardPage() {
             {recentPapers.map((paper) => (
               <div
                 key={paper.id}
-                className="flex flex-col justify-between gap-3 px-5 py-3.5 sm:flex-row sm:items-center"
+                className="flex flex-col justify-between gap-3 px-6 py-4 transition-colors duration-200 hover:bg-blue-50/35 sm:flex-row sm:items-center"
               >
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <Link
                       href={`/papers/${paper.id}/workspace`}
-                      className="truncate text-sm font-semibold text-slate-900 hover:text-blue-600"
+                      className="truncate text-sm font-semibold text-[#09245E] transition hover:text-[#1769F5]"
                     >
                       {paper.title}
                     </Link>
@@ -239,21 +214,20 @@ export default function DashboardPage() {
                   </div>
                   <p className="text-xs text-slate-500">
                     {paper.subject} · {paper.totalMarks} Marks ·{" "}
-                    {paper.durationMinutes} mins · Updated{" "}
-                    {formatRelativeDate(paper.updatedAt)}
+                    {paper.durationMinutes} mins · {formatRelativeDate(paper.updatedAt)}
                   </p>
                 </div>
 
                 <div className="flex shrink-0 items-center gap-2">
                   <Link
                     href={`/papers/${paper.id}/workspace`}
-                    className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    className="rounded-xl border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-blue-200 hover:bg-slate-50"
                   >
                     Workspace
                   </Link>
                   <Link
                     href={`/papers/${paper.id}/review`}
-                    className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
+                    className="rounded-xl bg-[#09245E] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#1769F5]"
                   >
                     {paper.status === "Approved" ? "Review / Export" : "Validate"}
                   </Link>
@@ -264,22 +238,22 @@ export default function DashboardPage() {
         )}
       </section>
 
-      {/* Recently Uploaded Study Materials */}
-      <section className="rounded-xl border border-slate-200 bg-white shadow-xs">
-        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-          <div>
-            <h2 className="text-base font-bold text-slate-900">
-              Recently Uploaded Study Materials
+      {/* Recent Study Materials */}
+      <section className="overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-[0_8px_30px_rgb(9,36,94,0.04)] transition-all duration-300 hover:shadow-[0_12px_32px_rgb(23,105,245,0.07)]">
+        <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-[#09245E] text-white">
+              <BookOpen className="h-3.5 w-3.5" />
+            </span>
+            <h2 className="text-base font-bold text-[#09245E]">
+              Study Materials
             </h2>
-            <p className="text-xs text-slate-500">
-              Syllabi, textbooks, and lecture notes indexed for RAG retrieval
-            </p>
           </div>
           <Link
             href="/materials"
-            className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700"
+            className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold text-[#1769F5] transition hover:bg-[#1769F5]/10"
           >
-            Manage library <ArrowRight className="h-3.5 w-3.5" />
+            Manage <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         </div>
 
@@ -290,14 +264,14 @@ export default function DashboardPage() {
             </p>
             <Link
               href="/materials"
-              className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+              className="mt-3 inline-flex items-center gap-1.5 rounded-2xl bg-[#09245E] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#1769F5]"
             >
-              <Upload className="h-3.5 w-3.5" /> Upload Syllabus or Notes
+              <Upload className="h-3.5 w-3.5" /> Upload Material
             </Link>
           </div>
         ) : (
           <div
-            className={`grid grid-cols-1 gap-4 p-5 ${
+            className={`grid grid-cols-1 gap-4 p-6 ${
               recentDocuments.length === 1
                 ? "md:grid-cols-1"
                 : recentDocuments.length === 2
@@ -308,22 +282,22 @@ export default function DashboardPage() {
             {recentDocuments.map((doc) => (
               <div
                 key={doc.id}
-                className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/50 p-4"
+                className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-200 hover:bg-white hover:shadow-sm"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
-                    <span className="inline-flex rounded-md bg-blue-100 px-2 py-0.5 text-[11px] font-bold text-blue-800">
+                    <span className="inline-flex rounded-lg bg-[#1769F5]/10 px-2.5 py-0.5 text-[11px] font-bold text-[#1769F5]">
                       {doc.fileType}
                     </span>
                     <DocumentStatusBadge status={doc.status} />
                   </div>
-                  <h3 className="mt-3 line-clamp-2 text-sm font-semibold text-slate-900">
+                  <h3 className="mt-3 line-clamp-2 text-sm font-semibold text-[#09245E]">
                     {doc.title}
                   </h3>
                   <p className="mt-1 text-xs text-slate-500">{doc.subject}</p>
                 </div>
-                <div className="mt-4 flex items-center justify-between border-t border-slate-200/70 pt-3 text-[11px] text-slate-500">
-                  <span>{doc.chunkCount} RAG chunks</span>
+                <div className="mt-4 flex items-center justify-between border-t border-slate-200/60 pt-3 text-[11px] text-slate-500">
+                  <span>{doc.chunkCount} chunks</span>
                   <span>{formatRelativeDate(doc.createdAt)}</span>
                 </div>
               </div>
