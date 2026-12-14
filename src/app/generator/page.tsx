@@ -48,12 +48,19 @@ export default function QuestionPaperGeneratorPage() {
   // Configuration state
   const [title, setTitle] = useState("");
   const [subject, setSubject] = useState("");
-  const [subjectCode] = useState("");
+  const [subjectCode, setSubjectCode] = useState("");
   const [examName, setExamName] = useState("Mid-Semester Examination 2026");
   const [institutionName, setInstitutionName] = useState(
     "National Institute of Technology"
   );
-  const [academicTerm] = useState("Autumn 2026");
+  const [department, setDepartment] = useState("");
+  const [className, setClassName] = useState("TE");
+  const [semester, setSemester] = useState("Semester – 1");
+  const [academicYear, setAcademicYear] = useState("2026–27");
+  const [examDate, setExamDate] = useState("");
+  const [diNo, setDiNo] = useState("");
+  const [showInstitutionalMeta, setShowInstitutionalMeta] = useState(false);
+  const [academicTerm] = useState("2026–27");
   const [setLabel, setSetLabel] = useState("Set A");
   const [durationMinutes, setDurationMinutes] = useState(90);
   const [targetTotalMarks, setTargetTotalMarks] = useState(30);
@@ -124,6 +131,7 @@ export default function QuestionPaperGeneratorPage() {
         }
         if (profRes.teacher) {
           setInstitutionName(profRes.teacher.institution);
+          setDepartment(profRes.teacher.department || "");
           setBloomEnabled(profRes.teacher.preferences?.includeBloomByDefault ?? true);
         }
       })
@@ -237,6 +245,12 @@ export default function QuestionPaperGeneratorPage() {
       subjectCode: subjectCode.trim(),
       examName: examName.trim(),
       institutionName: institutionName.trim(),
+      department: department.trim(),
+      className: className.trim(),
+      semester: semester.trim(),
+      academicYear: academicYear.trim(),
+      examDate: examDate.trim(),
+      diNo: diNo.trim(),
       academicTerm: academicTerm.trim(),
       setLabel: setLabel.trim() || "Set A",
       totalMarks: targetTotalMarks,
@@ -440,6 +454,108 @@ export default function QuestionPaperGeneratorPage() {
                     className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm text-slate-900"
                   />
                 </div>
+              </div>
+
+              {/* Optional Institutional Grid Fields */}
+              <div className="sm:col-span-2 border-t border-slate-100 pt-3">
+                <button
+                  type="button"
+                  onClick={() => setShowInstitutionalMeta(!showInstitutionalMeta)}
+                  className="text-xs font-semibold text-blue-600 hover:underline"
+                >
+                  {showInstitutionalMeta
+                    ? "− Hide Institutional Header Fields (Department, Course Code, Class, DI No.)"
+                    : "+ Customize Institutional Header Fields (Department, Course Code, Class, DI No.)"}
+                </button>
+
+                {showInstitutionalMeta && (
+                  <div className="mt-3 grid grid-cols-1 gap-3 rounded-xl bg-slate-50 p-3.5 sm:grid-cols-3">
+                    <div className="sm:col-span-2">
+                      <label className="block text-[11px] font-semibold text-slate-600">
+                        Department
+                      </label>
+                      <input
+                        type="text"
+                        value={department}
+                        onChange={(e) => setDepartment(e.target.value)}
+                        placeholder="e.g. Department of Artificial Intelligence & Data Science"
+                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600">
+                        Course Code
+                      </label>
+                      <input
+                        type="text"
+                        value={subjectCode}
+                        onChange={(e) => setSubjectCode(e.target.value)}
+                        placeholder="e.g. 317521"
+                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600">
+                        Class
+                      </label>
+                      <input
+                        type="text"
+                        value={className}
+                        onChange={(e) => setClassName(e.target.value)}
+                        placeholder="e.g. TE / B.Tech V"
+                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600">
+                        Academic Year
+                      </label>
+                      <input
+                        type="text"
+                        value={academicYear}
+                        onChange={(e) => setAcademicYear(e.target.value)}
+                        placeholder="e.g. 2026–27"
+                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600">
+                        Semester
+                      </label>
+                      <input
+                        type="text"
+                        value={semester}
+                        onChange={(e) => setSemester(e.target.value)}
+                        placeholder="e.g. Semester – 1"
+                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600">
+                        Exam Date
+                      </label>
+                      <input
+                        type="text"
+                        value={examDate}
+                        onChange={(e) => setExamDate(e.target.value)}
+                        placeholder="DD/MM/YYYY"
+                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-[11px] font-semibold text-slate-600">
+                        DI No. (optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={diNo}
+                        onChange={(e) => setDiNo(e.target.value)}
+                        placeholder="e.g. ACAD/DI/13"
+                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           </section>

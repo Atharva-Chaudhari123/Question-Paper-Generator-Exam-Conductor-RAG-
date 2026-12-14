@@ -682,9 +682,101 @@ export default function WorkspacePage({
                       })
                     }
                     className="rounded border border-slate-300 px-2.5 py-1.5 text-xs font-semibold"
-                    placeholder="Subject"
+                    placeholder="Subject / Course"
                   />
+                  <input
+                    type="text"
+                    value={paper.header.department || ""}
+                    onChange={(e) =>
+                      setRecord({
+                        ...record,
+                        paper: {
+                          ...paper,
+                          header: { ...paper.header, department: e.target.value },
+                        },
+                      })
+                    }
+                    className="rounded border border-slate-300 px-2.5 py-1.5 text-xs"
+                    placeholder="Department"
+                  />
+                  <div className="grid grid-cols-3 gap-2">
+                    <input
+                      type="text"
+                      value={paper.header.subjectCode || ""}
+                      onChange={(e) =>
+                        setRecord({
+                          ...record,
+                          paper: {
+                            ...paper,
+                            header: { ...paper.header, subjectCode: e.target.value },
+                          },
+                        })
+                      }
+                      className="rounded border border-slate-300 px-2 py-1.5 text-xs"
+                      placeholder="Course Code"
+                    />
+                    <input
+                      type="text"
+                      value={paper.header.className || ""}
+                      onChange={(e) =>
+                        setRecord({
+                          ...record,
+                          paper: {
+                            ...paper,
+                            header: { ...paper.header, className: e.target.value },
+                          },
+                        })
+                      }
+                      className="rounded border border-slate-300 px-2 py-1.5 text-xs"
+                      placeholder="Class (e.g. TE)"
+                    />
+                    <input
+                      type="text"
+                      value={paper.header.semester || ""}
+                      onChange={(e) =>
+                        setRecord({
+                          ...record,
+                          paper: {
+                            ...paper,
+                            header: { ...paper.header, semester: e.target.value },
+                          },
+                        })
+                      }
+                      className="rounded border border-slate-300 px-2 py-1.5 text-xs"
+                      placeholder="Semester"
+                    />
+                  </div>
                   <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={paper.header.academicYear || ""}
+                      onChange={(e) =>
+                        setRecord({
+                          ...record,
+                          paper: {
+                            ...paper,
+                            header: { ...paper.header, academicYear: e.target.value },
+                          },
+                        })
+                      }
+                      className="w-28 rounded border border-slate-300 px-2 py-1.5 text-xs"
+                      placeholder="Academic Year"
+                    />
+                    <input
+                      type="text"
+                      value={paper.header.examDate || ""}
+                      onChange={(e) =>
+                        setRecord({
+                          ...record,
+                          paper: {
+                            ...paper,
+                            header: { ...paper.header, examDate: e.target.value },
+                          },
+                        })
+                      }
+                      className="w-28 rounded border border-slate-300 px-2 py-1.5 text-xs"
+                      placeholder="Exam Date"
+                    />
                     <input
                       type="text"
                       value={paper.header.setLabel}
@@ -697,7 +789,7 @@ export default function WorkspacePage({
                           },
                         })
                       }
-                      className="w-24 rounded border border-slate-300 px-2.5 py-1.5 text-xs"
+                      className="w-20 rounded border border-slate-300 px-2 py-1.5 text-xs"
                       placeholder="Set"
                     />
                     <button
@@ -950,6 +1042,59 @@ export default function WorkspacePage({
                                   ))}
                                 </div>
                               )}
+
+                              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                                <div>
+                                  <label className="block text-[11px] font-semibold text-slate-600">
+                                    Course Outcome (CO)
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={editDraft.courseOutcome || ""}
+                                    onChange={(e) =>
+                                      setEditDraft({
+                                        ...editDraft,
+                                        courseOutcome: e.target.value,
+                                      })
+                                    }
+                                    placeholder="e.g. CO3"
+                                    className="mt-1 w-full rounded border border-slate-300 px-2.5 py-1.5 text-xs"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-[11px] font-semibold text-slate-600">
+                                    Programme Outcomes (PO)
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={editDraft.programOutcomes || ""}
+                                    onChange={(e) =>
+                                      setEditDraft({
+                                        ...editDraft,
+                                        programOutcomes: e.target.value,
+                                      })
+                                    }
+                                    placeholder="e.g. PO1, PO2"
+                                    className="mt-1 w-full rounded border border-slate-300 px-2.5 py-1.5 text-xs"
+                                  />
+                                </div>
+                                <div className="flex items-end pb-1.5">
+                                  <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700">
+                                    <input
+                                      type="checkbox"
+                                      checked={Boolean(editDraft.orWithPrevious)}
+                                      onChange={(e) =>
+                                        setEditDraft({
+                                          ...editDraft,
+                                          orWithPrevious: e.target.checked,
+                                        })
+                                      }
+                                      className="h-4 w-4 rounded border-slate-300 text-blue-600"
+                                    />
+                                    Show &ldquo;OR&rdquo; divider above
+                                  </label>
+                                </div>
+                              </div>
 
                               <div>
                                 <label className="block text-[11px] font-semibold text-slate-600">

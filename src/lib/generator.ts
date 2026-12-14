@@ -22,6 +22,53 @@ function uid(prefix = "q"): string {
   return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
 }
 
+export function inferCourseOutcome(unitOrTopic: string, idx = 0): string {
+  const match = unitOrTopic?.match(/(?:unit|module|chapter|co)\s*[-:]?\s*([1-6])/i);
+  if (match) return `CO${match[1]}`;
+  return `CO${(idx % 4) + 1}`;
+}
+
+export function inferProgramOutcomes(bloomLevel: BloomLevel): string {
+  switch (bloomLevel) {
+    case "Remember":
+    case "Understand":
+      return "PO1";
+    case "Apply":
+      return "PO1, PO2";
+    case "Analyze":
+      return "PO2, PO4";
+    case "Evaluate":
+    case "Create":
+      return "PO2, PO3";
+    default:
+      return "PO1";
+  }
+}
+
+function buildPaperHeader(config: QuestionPaperConfig): QuestionPaperContent["header"] {
+  const todayFormatted = new Date().toLocaleDateString("en-GB");
+  return {
+    institutionName: config.institutionName,
+    institutionShortName: config.institutionShortName,
+    organizationName: config.organizationName,
+    department: config.department,
+    examName: config.examName,
+    subject: config.subject,
+    subjectCode: config.subjectCode,
+    className: config.className,
+    semester: config.semester,
+    academicYear: config.academicYear || config.academicTerm,
+    examDate: config.examDate,
+    preparationDate: todayFormatted,
+    diNo: config.diNo,
+    revision: config.revision,
+    setLabel: config.setLabel,
+    durationMinutes: config.durationMinutes,
+    totalMarks: config.totalMarks,
+    academicTerm: config.academicTerm,
+  };
+}
+
 function normalizeQuestionNumbers(sections: PaperSection[]): PaperSection[] {
   let num = 1;
   return sections.map((sec) => ({
@@ -129,6 +176,8 @@ function buildFallbackQuestion(params: {
       difficulty,
       bloomLevel,
       unitOrTopic: unit,
+      courseOutcome: inferCourseOutcome(unit, variantIndex),
+      programOutcomes: inferProgramOutcomes(bloomLevel),
       options: rotated,
       correctAnswer: correctOption,
       markingGuidance: `${marks} mark(s) for selecting the accurate concept statement.`,
@@ -154,6 +203,8 @@ function buildFallbackQuestion(params: {
       difficulty,
       bloomLevel,
       unitOrTopic: unit,
+      courseOutcome: inferCourseOutcome(unit, variantIndex),
+      programOutcomes: inferProgramOutcomes(bloomLevel),
       markingGuidance: `Award ${Math.max(1, Math.floor(marks / 2))} marks for core definition and ${marks - Math.max(1, Math.floor(marks / 2))} marks for technical justification grounded in ${unit}.`,
       sourceRefs: [sourceRef],
       approved: false,
@@ -171,6 +222,8 @@ function buildFallbackQuestion(params: {
       difficulty,
       bloomLevel,
       unitOrTopic: unit,
+      courseOutcome: inferCourseOutcome(unit, variantIndex),
+      programOutcomes: inferProgramOutcomes(bloomLevel),
       markingGuidance: `Root cause diagnosis (${Math.ceil(marks * 0.35)} marks), mitigation design (${Math.ceil(marks * 0.4)} marks), trade-off evaluation (${marks - Math.ceil(marks * 0.35) - Math.ceil(marks * 0.4)} marks).`,
       sourceRefs: [sourceRef],
       approved: false,
@@ -188,6 +241,8 @@ function buildFallbackQuestion(params: {
     difficulty,
     bloomLevel,
     unitOrTopic: unit,
+    courseOutcome: inferCourseOutcome(unit, variantIndex),
+    programOutcomes: inferProgramOutcomes(bloomLevel),
     markingGuidance: `Conceptual architecture (${Math.ceil(marks * 0.4)} marks), step-by-step illustration (${Math.ceil(marks * 0.35)} marks), comparative evaluation (${marks - Math.ceil(marks * 0.4) - Math.ceil(marks * 0.35)} marks).`,
     sourceRefs: [sourceRef],
     approved: false,
@@ -249,6 +304,8 @@ Return valid JSON matching this exact schema:
           "difficulty": "Easy | Medium | Hard",
           "bloomLevel": "Remember | Understand | Apply | Analyze | Evaluate | Create",
           "unitOrTopic": "string",
+          "courseOutcome": "CO1 | CO2 | CO3 | CO4 | CO5 | CO6",
+          "programOutcomes": "e.g. PO1, PO2",
           "options": ["string (4 options if MCQ, omit otherwise)"],
           "correctAnswer": "string (exact option string if MCQ)",
           "markingGuidance": "string",
@@ -315,52 +372,49 @@ ${contextBlock}`;
               `Answer all questions. (${bp.questionCount} x ${bp.marksPerQuestion} = ${bp.questionCount * bp.marksPerQuestion} Marks)`,
             questionType: bp.questionType,
             marksPerQuestion: bp.marksPerQuestion,
-            questions: qs.map((q, qIdx) => ({
-              id: uid("q"),
-              questionNumber: qIdx + 1,
-              text: q.text || `Explain key concepts from ${config.subject}.`,
-              type: bp.questionType,
-              marks: bp.marksPerQuestion,
-              difficulty: (q.difficulty as DifficultyLevel) || "Medium",
-              bloomLevel: (q.bloomLevel as BloomLevel) || "Understand",
-              unitOrTopic:
+            questions: qs.map((q, qIdx) => {
+              const bloom = (q.bloomLevel as BloomLevel) || "Understand";
+              const unit =
                 q.unitOrTopic ||
                 config.units[qIdx % Math.max(1, config.units.length)] ||
-                config.subject,
-              options: bp.questionType === "MCQ" ? q.options?.slice(0, 4) : undefined,
-              correctAnswer: bp.questionType === "MCQ" ? q.correctAnswer : undefined,
-              markingGuidance: q.markingGuidance || "Award marks for accurate conceptual points.",
-              sourceRefs:
-                Array.isArray(q.sourceRefs) && q.sourceRefs.length > 0
-                  ? q.sourceRefs
-                  : retrieved[0]
-                    ? [
-                        {
-                          documentId: retrieved[0].documentId,
-                          documentTitle: retrieved[0].documentTitle,
-                          chunkIndex: retrieved[0].chunkIndex,
-                          excerpt: retrieved[0].content.slice(0, 140),
-                        },
-                      ]
-                    : [],
-              approved: false,
-              needsReview: false,
-            })),
+                config.subject;
+              return {
+                id: uid("q"),
+                questionNumber: qIdx + 1,
+                text: q.text || `Explain key concepts from ${config.subject}.`,
+                type: bp.questionType,
+                marks: bp.marksPerQuestion,
+                difficulty: (q.difficulty as DifficultyLevel) || "Medium",
+                bloomLevel: bloom,
+                unitOrTopic: unit,
+                courseOutcome: q.courseOutcome || inferCourseOutcome(unit, qIdx),
+                programOutcomes: q.programOutcomes || inferProgramOutcomes(bloom),
+                options: bp.questionType === "MCQ" ? q.options?.slice(0, 4) : undefined,
+                correctAnswer: bp.questionType === "MCQ" ? q.correctAnswer : undefined,
+                markingGuidance: q.markingGuidance || "Award marks for accurate conceptual points.",
+                sourceRefs:
+                  Array.isArray(q.sourceRefs) && q.sourceRefs.length > 0
+                    ? q.sourceRefs
+                    : retrieved[0]
+                      ? [
+                          {
+                            documentId: retrieved[0].documentId,
+                            documentTitle: retrieved[0].documentTitle,
+                            chunkIndex: retrieved[0].chunkIndex,
+                            excerpt: retrieved[0].content.slice(0, 140),
+                          },
+                        ]
+                      : [],
+                approved: false,
+                needsReview: false,
+              };
+            }),
           };
         }
       );
 
       return {
-        header: {
-          institutionName: config.institutionName,
-          examName: config.examName,
-          subject: config.subject,
-          subjectCode: config.subjectCode,
-          setLabel: config.setLabel,
-          durationMinutes: config.durationMinutes,
-          totalMarks: config.totalMarks,
-          academicTerm: config.academicTerm,
-        },
+        header: buildPaperHeader(config),
         generalInstructions:
           data.generalInstructions && data.generalInstructions.length > 0
             ? data.generalInstructions
@@ -463,16 +517,7 @@ ${contextBlock}`;
   });
 
   return {
-    header: {
-      institutionName: config.institutionName,
-      examName: config.examName,
-      subject: config.subject,
-      subjectCode: config.subjectCode,
-      setLabel: config.setLabel,
-      durationMinutes: config.durationMinutes,
-      totalMarks: config.totalMarks,
-      academicTerm: config.academicTerm,
-    },
+    header: buildPaperHeader(config),
     generalInstructions:
       instructionsList.length > 0
         ? instructionsList

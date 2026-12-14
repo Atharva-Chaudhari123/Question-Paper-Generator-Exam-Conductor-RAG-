@@ -67,13 +67,19 @@ export async function POST(req: NextRequest) {
       config.documentIds?.length ? config.documentIds : undefined
     );
 
+    const enrichedConfig: QuestionPaperConfig = {
+      ...config,
+      institutionName: config.institutionName || teacher.institution,
+      department: config.department || teacher.department,
+    };
+
     const paper = await generateQuestionPaperWithRAG({
-      config,
+      config: enrichedConfig,
       chunks,
       defaultInstructions: teacher.defaultInstructions,
     });
 
-    const validation = validateQuestionPaper(paper, config);
+    const validation = validateQuestionPaper(paper, enrichedConfig);
     const paperId = `paper-${crypto.randomUUID().slice(0, 8)}`;
     const now = new Date().toISOString();
 

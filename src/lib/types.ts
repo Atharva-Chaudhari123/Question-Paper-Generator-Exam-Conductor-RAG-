@@ -93,6 +93,9 @@ export interface QuestionItem {
   difficulty: DifficultyLevel;
   bloomLevel: BloomLevel;
   unitOrTopic: string;
+  courseOutcome?: string; // e.g., "CO1" .. "CO6"
+  programOutcomes?: string; // e.g., "PO1, PO2"
+  orWithPrevious?: boolean; // Optional "OR" divider before this question
   options?: string[];
   correctAnswer?: string;
   markingGuidance?: string;
@@ -114,9 +117,19 @@ export interface PaperSection {
 export interface QuestionPaperContent {
   header: {
     institutionName: string;
+    institutionShortName?: string;
+    organizationName?: string;
+    department?: string;
     examName: string;
     subject: string;
     subjectCode?: string;
+    className?: string;
+    semester?: string;
+    academicYear?: string;
+    examDate?: string;
+    preparationDate?: string;
+    diNo?: string;
+    revision?: string;
     setLabel: string;
     durationMinutes: number;
     totalMarks: number;
@@ -150,6 +163,15 @@ export interface QuestionPaperConfig {
   subjectCode?: string;
   examName: string;
   institutionName: string;
+  institutionShortName?: string;
+  organizationName?: string;
+  department?: string;
+  className?: string;
+  semester?: string;
+  academicYear?: string;
+  examDate?: string;
+  diNo?: string;
+  revision?: string;
   academicTerm?: string;
   setLabel: string;
   totalMarks: number;
