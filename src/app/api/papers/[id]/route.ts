@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentTeacherId, withTeacherAiContext } from "@/lib/auth-context";
+import {
+  apiErrorResponse,
+  getCurrentTeacherId,
+  withTeacherAiContext,
+} from "@/lib/auth-context";
 import { execute } from "@/lib/db";
 import { hasGeminiKey } from "@/lib/gemini";
 import {
@@ -31,10 +35,10 @@ export async function GET(
       });
     });
   } catch (error) {
-    console.error("[GET /api/papers/[id]]", error);
-    return NextResponse.json(
-      { error: "Failed to load question paper." },
-      { status: 500 }
+    return apiErrorResponse(
+      error,
+      "Failed to load question paper.",
+      "[GET /api/papers/[id]]"
     );
   }
 }
@@ -107,10 +111,10 @@ export async function PATCH(
 
     return NextResponse.json({ paper: updated });
   } catch (error) {
-    console.error("[PATCH /api/papers/[id]]", error);
-    return NextResponse.json(
-      { error: "Failed to update question paper." },
-      { status: 500 }
+    return apiErrorResponse(
+      error,
+      "Failed to update question paper.",
+      "[PATCH /api/papers/[id]]"
     );
   }
 }
@@ -142,10 +146,10 @@ export async function DELETE(
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error("[DELETE /api/papers/[id]]", error);
-    return NextResponse.json(
-      { error: "Failed to delete question paper." },
-      { status: 500 }
+    return apiErrorResponse(
+      error,
+      "Failed to delete question paper.",
+      "[DELETE /api/papers/[id]]"
     );
   }
 }

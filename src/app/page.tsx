@@ -283,39 +283,53 @@ export default function DashboardPage() {
           </Link>
         </div>
 
-        <div
-          className={`grid grid-cols-1 gap-4 p-5 ${
-            recentDocuments.length === 1
-              ? "md:grid-cols-1"
-              : recentDocuments.length === 2
-                ? "md:grid-cols-2"
-                : "md:grid-cols-3"
-          }`}
-        >
-          {recentDocuments.map((doc) => (
-            <div
-              key={doc.id}
-              className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/50 p-4"
+        {recentDocuments.length === 0 ? (
+          <div className="p-8 text-center">
+            <p className="text-sm text-slate-500">
+              No study materials uploaded yet.
+            </p>
+            <Link
+              href="/materials"
+              className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
             >
-              <div>
-                <div className="flex items-start justify-between gap-2">
-                  <span className="inline-flex rounded-md bg-blue-100 px-2 py-0.5 text-[11px] font-bold text-blue-800">
-                    {doc.fileType}
-                  </span>
-                  <DocumentStatusBadge status={doc.status} />
+              <Upload className="h-3.5 w-3.5" /> Upload Syllabus or Notes
+            </Link>
+          </div>
+        ) : (
+          <div
+            className={`grid grid-cols-1 gap-4 p-5 ${
+              recentDocuments.length === 1
+                ? "md:grid-cols-1"
+                : recentDocuments.length === 2
+                  ? "md:grid-cols-2"
+                  : "md:grid-cols-3"
+            }`}
+          >
+            {recentDocuments.map((doc) => (
+              <div
+                key={doc.id}
+                className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/50 p-4"
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="inline-flex rounded-md bg-blue-100 px-2 py-0.5 text-[11px] font-bold text-blue-800">
+                      {doc.fileType}
+                    </span>
+                    <DocumentStatusBadge status={doc.status} />
+                  </div>
+                  <h3 className="mt-3 line-clamp-2 text-sm font-semibold text-slate-900">
+                    {doc.title}
+                  </h3>
+                  <p className="mt-1 text-xs text-slate-500">{doc.subject}</p>
                 </div>
-                <h3 className="mt-3 line-clamp-2 text-sm font-semibold text-slate-900">
-                  {doc.title}
-                </h3>
-                <p className="mt-1 text-xs text-slate-500">{doc.subject}</p>
+                <div className="mt-4 flex items-center justify-between border-t border-slate-200/70 pt-3 text-[11px] text-slate-500">
+                  <span>{doc.chunkCount} RAG chunks</span>
+                  <span>{formatRelativeDate(doc.createdAt)}</span>
+                </div>
               </div>
-              <div className="mt-4 flex items-center justify-between border-t border-slate-200/70 pt-3 text-[11px] text-slate-500">
-                <span>{doc.chunkCount} RAG chunks</span>
-                <span>{formatRelativeDate(doc.createdAt)}</span>
-              </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </section>
     </div>
   );

@@ -2,18 +2,21 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   BookOpen,
   FileCheck2,
   Files,
   GraduationCap,
   LayoutDashboard,
+  LogOut,
   Menu,
   Settings,
   Wand2,
   X,
 } from "lucide-react";
+
+const AUTH_ROUTES = ["/login", "/register", "/forgot-password"];
 
 const NAV_ITEMS = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
@@ -29,12 +32,16 @@ interface SidebarContentProps {
     name: string;
     institution: string;
   };
+  signingOut: boolean;
+  onSignOut: () => void;
   onNavigate: () => void;
 }
 
 function SidebarContent({
   pathname,
   teacherMeta,
+  signingOut,
+  onSignOut,
   onNavigate,
 }: SidebarContentProps) {
   const isActive = (href: string) => {
@@ -102,12 +109,12 @@ function SidebarContent({
         </div>
       </div>
 
-      {/* Footer Teacher Card */}
-      <div className="border-t border-slate-100 p-3.5">
+      {/* Footer Teacher Card + Sign Out */}
+      <div className="space-y-1.5 border-t border-slate-100 p-3.5">
         <Link
           href="/settings"
           onClick={onNavigate}
-          className="flex items-center gap-2.5 rounded-lg p-2 hover:bg-slate-100 transition-colors"
+          className="flex items-center gap-2.5 rounded-lg p-2 transition-colors hover:bg-slate-100"
         >
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-semibold text-white">
             {teacherMeta.name
@@ -115,7 +122,7 @@ function SidebarContent({
               .filter((p) => !p.endsWith("."))
               .slice(0, 2)
               .map((p) => p[0])
-              .join("") || "AS"}
+              .join("") || "FA"}
           </div>
           <div className="min-w-0">
             <p className="truncate text-xs font-semibold text-slate-900">
@@ -126,6 +133,16 @@ function SidebarContent({
             </p>
           </div>
         </Link>
+
+        <button
+          type="button"
+          onClick={onSignOut}
+          disabled={signingOut}
+          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-600 transition-colors hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50"
+        >
+          <LogOut className="h-3.5 w-3.5 shrink-0" />
+          <span>{signingOut ? "Signing out..." : "Sign Out"}</span>
+        </button>
       </div>
     </div>
   );
@@ -133,20 +150,35 @@ function SidebarContent({
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [teacherMeta, setTeacherMeta] = useState<{
     name: string;
     institution: string;
   }>({
-    name: "Dr. Ananya Sharma",
-    institution: "National Institute of Technology",
+    name: "Faculty Workspace",
+    institution: "PaperCraft AI",
   });
 
+  const isAuthPage = AUTH_ROUTES.some(
+    (route) => pathname === route || pathname?.startsWith(route + "/")
+  );
+
   useEffect(() => {
-    fetch("/api/dashboard")
-      .then((res) => (res.ok ? res.json() : null))
+    if (isAuthPage) return;
+    let active = true;
+    fetch("/api/auth/me")
+      .then(async (res) => {
+        if (res.status === 401) {
+          const target = pathname && pathname !== "/" ? `?next=${encodeURIComponent(pathname)}` : "";
+          router.replace(`/login${target}`);
+          return null;
+        }
+        return res.ok ? res.json() : null;
+      })
       .then((data) => {
-        if (data?.teacher) {
+        if (active && data?.teacher) {
           setTeacherMeta({
             name: data.teacher.name,
             institution: data.teacher.institution,
@@ -154,7 +186,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         }
       })
       .catch(() => {});
-  }, [pathname]);
+    return () => {
+      active = false;
+    };
+  }, [isAuthPage, pathname, router]);
+
+  const handleSignOut = async () => {
+    setSigningOut(true);
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+      setMobileOpen(false);
+      router.push("/login");
+      router.refresh();
+    } finally {
+      setSigningOut(false);
+    }
+  };
+
+  if (isAuthPage) {
+    return <div className="min-h-screen bg-slate-50">{children}</div>;
+  }
 
   return (
     <div className="flex min-h-screen bg-slate-50">
@@ -164,6 +215,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <SidebarContent
             pathname={pathname}
             teacherMeta={teacherMeta}
+            signingOut={signingOut}
+            onSignOut={handleSignOut}
             onNavigate={() => setMobileOpen(false)}
           />
         </div>
@@ -180,6 +233,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <SidebarContent
               pathname={pathname}
               teacherMeta={teacherMeta}
+              signingOut={signingOut}
+              onSignOut={handleSignOut}
               onNavigate={() => setMobileOpen(false)}
             />
             <button

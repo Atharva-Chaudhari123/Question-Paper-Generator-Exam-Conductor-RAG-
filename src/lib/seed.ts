@@ -1,4 +1,5 @@
-import { ensureDbReady, queryOne, runInTransaction } from "./db";
+import { hashPassword } from "./auth";
+import { ensureDbReady, execute, queryOne, runInTransaction } from "./db";
 import { chunkAndEmbedText } from "./rag";
 import { QuestionPaperConfig, QuestionPaperContent } from "./types";
 import { validateQuestionPaper } from "./validator";
@@ -10,6 +11,17 @@ async function runSeed(): Promise<void> {
     "SELECT COUNT(*)::int as count FROM teachers"
   );
   if (existing && Number(existing.count) > 0) {
+    // Ensure legacy demo teacher row has a valid password hash once auth is enabled.
+    const demoTeacher = await queryOne<{ password_hash?: string | null }>(
+      "SELECT password_hash FROM teachers WHERE id = $1",
+      ["teacher-default"]
+    );
+    if (demoTeacher && !demoTeacher.password_hash) {
+      await execute("UPDATE teachers SET password_hash = $1 WHERE id = $2", [
+        hashPassword("Demo@1234"),
+        "teacher-default",
+      ]);
+    }
     return;
   }
 
@@ -24,8 +36,8 @@ async function runSeed(): Promise<void> {
     text: `
       INSERT INTO teachers (
         id, name, email, institution, department, designation,
-        default_instructions, preferences_json, created_at, updated_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+        default_instructions, preferences_json, password_hash, created_at, updated_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
       ON CONFLICT (id) DO NOTHING
     `,
     params: [
@@ -43,6 +55,7 @@ async function runSeed(): Promise<void> {
         includeMarkingSchemeByDefault: true,
         compactPaperLayout: false,
       }),
+      hashPassword("Demo@1234"),
       hoursAgo(120),
       hoursAgo(4),
     ],

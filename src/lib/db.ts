@@ -170,6 +170,23 @@ async function initSchema(): Promise<void> {
     )
   `);
 
+  await sql.query(`
+    CREATE TABLE IF NOT EXISTS password_reset_tokens (
+      id TEXT PRIMARY KEY,
+      teacher_id TEXT NOT NULL REFERENCES teachers(id) ON DELETE CASCADE,
+      token_hash TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      used_at TEXT,
+      created_at TEXT NOT NULL
+    )
+  `);
+
+  await sql.query(
+    `CREATE UNIQUE INDEX IF NOT EXISTS idx_teachers_email_lower ON teachers (LOWER(email))`
+  );
+  await sql.query(
+    `CREATE INDEX IF NOT EXISTS idx_reset_tokens_hash ON password_reset_tokens(token_hash)`
+  );
   await sql.query(
     `CREATE INDEX IF NOT EXISTS idx_docs_teacher ON documents(teacher_id)`
   );

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { withTeacherAiContext } from "@/lib/auth-context";
+import { apiErrorResponse, withTeacherAiContext } from "@/lib/auth-context";
 import { getGeminiEmbeddingModel, getGeminiModel, hasGeminiKey } from "@/lib/gemini";
 import {
   listActivityLogs,
@@ -39,10 +39,10 @@ export async function GET() {
       });
     });
   } catch (error) {
-    console.error("[GET /api/dashboard]", error);
-    return NextResponse.json(
-      { error: "Failed to load dashboard data." },
-      { status: 500 }
+    return apiErrorResponse(
+      error,
+      "Failed to load dashboard data.",
+      "[GET /api/dashboard]"
     );
   }
 }

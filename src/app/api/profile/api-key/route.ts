@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentTeacher } from "@/lib/auth-context";
+import { apiErrorResponse, getCurrentTeacher } from "@/lib/auth-context";
 import { verifyGeminiApiKey } from "@/lib/gemini";
 import { logActivity, setTeacherGeminiKey } from "@/lib/repositories";
 
@@ -35,10 +35,10 @@ export async function POST(req: NextRequest) {
     const updated = await getCurrentTeacher();
     return NextResponse.json({ teacher: updated });
   } catch (error) {
-    console.error("[POST /api/profile/api-key]", error);
-    return NextResponse.json(
-      { error: "Failed to save Gemini API key." },
-      { status: 500 }
+    return apiErrorResponse(
+      error,
+      "Failed to save Gemini API key.",
+      "[POST /api/profile/api-key]"
     );
   }
 }
@@ -57,10 +57,10 @@ export async function DELETE() {
     const updated = await getCurrentTeacher();
     return NextResponse.json({ teacher: updated });
   } catch (error) {
-    console.error("[DELETE /api/profile/api-key]", error);
-    return NextResponse.json(
-      { error: "Failed to remove Gemini API key." },
-      { status: 500 }
+    return apiErrorResponse(
+      error,
+      "Failed to remove Gemini API key.",
+      "[DELETE /api/profile/api-key]"
     );
   }
 }

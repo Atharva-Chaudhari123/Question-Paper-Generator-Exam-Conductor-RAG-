@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { normalizeEmail } from "./auth";
 import { execute, query, queryOne } from "./db";
 import {
   ActivityLogRecord,
@@ -332,6 +333,23 @@ export async function updateTeacherProfile(
     ...existingPrefs,
     ...(updates.preferences || {}),
   };
+
+  let nextEmail = String(row.email);
+  if (typeof updates.email === "string" && updates.email.trim()) {
+    const normalized = normalizeEmail(updates.email);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
+      throw new Error("Please enter a valid email address.");
+    }
+    const collision = await queryOne<{ id: string }>(
+      "SELECT id FROM teachers WHERE LOWER(email) = LOWER($1) AND id <> $2",
+      [normalized, teacherId]
+    );
+    if (collision) {
+      throw new Error("Another account already uses this email address.");
+    }
+    nextEmail = normalized;
+  }
+
   const now = new Date().toISOString();
 
   await execute(
@@ -341,7 +359,7 @@ export async function updateTeacherProfile(
      WHERE id = $9`,
     [
       updates.name ?? String(row.name),
-      updates.email ?? String(row.email),
+      nextEmail,
       updates.institution ?? String(row.institution),
       updates.department ?? String(row.department),
       updates.designation ?? String(row.designation),

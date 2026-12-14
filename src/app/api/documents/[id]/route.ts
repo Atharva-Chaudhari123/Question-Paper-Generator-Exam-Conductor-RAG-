@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentTeacherId, withTeacherAiContext } from "@/lib/auth-context";
+import {
+  apiErrorResponse,
+  getCurrentTeacherId,
+  withTeacherAiContext,
+} from "@/lib/auth-context";
 import { execute, runInTransaction } from "@/lib/db";
 import { detectFileType, extractTextFromBuffer } from "@/lib/parser";
 import { chunkAndEmbedText } from "@/lib/rag";
@@ -31,10 +35,10 @@ export async function GET(
     }));
     return NextResponse.json({ document, chunks });
   } catch (error) {
-    console.error("[GET /api/documents/[id]]", error);
-    return NextResponse.json(
-      { error: "Failed to load document details." },
-      { status: 500 }
+    return apiErrorResponse(
+      error,
+      "Failed to load document details.",
+      "[GET /api/documents/[id]]"
     );
   }
 }
@@ -174,10 +178,10 @@ export async function DELETE(
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error("[DELETE /api/documents/[id]]", error);
-    return NextResponse.json(
-      { error: "Failed to delete document." },
-      { status: 500 }
+    return apiErrorResponse(
+      error,
+      "Failed to delete document.",
+      "[DELETE /api/documents/[id]]"
     );
   }
 }

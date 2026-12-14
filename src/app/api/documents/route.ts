@@ -1,6 +1,10 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentTeacherId, withTeacherAiContext } from "@/lib/auth-context";
+import {
+  apiErrorResponse,
+  getCurrentTeacherId,
+  withTeacherAiContext,
+} from "@/lib/auth-context";
 import { execute, runInTransaction } from "@/lib/db";
 import { detectFileType, extractTextFromBuffer } from "@/lib/parser";
 import { chunkAndEmbedText } from "@/lib/rag";
@@ -12,10 +16,10 @@ export async function GET() {
     const documents = await listDocuments(teacherId);
     return NextResponse.json({ documents });
   } catch (error) {
-    console.error("[GET /api/documents]", error);
-    return NextResponse.json(
-      { error: "Failed to load study materials." },
-      { status: 500 }
+    return apiErrorResponse(
+      error,
+      "Failed to load study materials.",
+      "[GET /api/documents]"
     );
   }
 }
@@ -180,10 +184,10 @@ export async function POST(req: NextRequest) {
         );
       }
     } catch (error) {
-      console.error("[POST /api/documents]", error);
-      return NextResponse.json(
-        { error: "Failed to upload study material." },
-        { status: 500 }
+      return apiErrorResponse(
+        error,
+        "Failed to upload study material.",
+        "[POST /api/documents]"
       );
     }
   });

@@ -1,6 +1,10 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentTeacher, withTeacherAiContext } from "@/lib/auth-context";
+import {
+  apiErrorResponse,
+  getCurrentTeacher,
+  withTeacherAiContext,
+} from "@/lib/auth-context";
 import { execute } from "@/lib/db";
 import { generateQuestionPaperWithRAG } from "@/lib/generator";
 import { ensureMissingEmbeddings } from "@/lib/rag";
@@ -37,10 +41,10 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ papers });
   } catch (error) {
-    console.error("[GET /api/papers]", error);
-    return NextResponse.json(
-      { error: "Failed to load question papers." },
-      { status: 500 }
+    return apiErrorResponse(
+      error,
+      "Failed to load question papers.",
+      "[GET /api/papers]"
     );
   }
 }
@@ -133,10 +137,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ paper: created }, { status: 201 });
     });
   } catch (error) {
-    console.error("[POST /api/papers]", error);
-    return NextResponse.json(
-      { error: "Failed to generate question paper." },
-      { status: 500 }
+    return apiErrorResponse(
+      error,
+      "Failed to generate question paper.",
+      "[POST /api/papers]"
     );
   }
 }

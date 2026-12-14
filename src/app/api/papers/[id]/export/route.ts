@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentTeacherId } from "@/lib/auth-context";
+import { apiErrorResponse, getCurrentTeacherId } from "@/lib/auth-context";
 import { exportPaperToDocxBuffer, exportPaperToPdfBuffer } from "@/lib/exporter";
 import { getQuestionPaperById, logActivity } from "@/lib/repositories";
 
@@ -72,10 +72,10 @@ export async function GET(
       },
     });
   } catch (error) {
-    console.error("[GET /api/papers/[id]/export]", error);
-    return NextResponse.json(
-      { error: "Failed to export question paper." },
-      { status: 500 }
+    return apiErrorResponse(
+      error,
+      "Failed to export question paper.",
+      "[GET /api/papers/[id]/export]"
     );
   }
 }
