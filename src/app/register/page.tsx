@@ -60,7 +60,7 @@ export default function RegisterPage() {
         setError(data.error || "Could not create account.");
         return;
       }
-      router.replace("/");
+      router.replace("/flow");
       router.refresh();
     } catch {
       setError("Network error while creating your account.");

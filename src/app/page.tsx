@@ -159,7 +159,7 @@ export default function DashboardPage() {
               Upload Study Material
             </Link>
             <Link
-              href="/generator"
+              href="/flow"
               className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700"
             >
               <Wand2 className="h-4 w-4 shrink-0" />
