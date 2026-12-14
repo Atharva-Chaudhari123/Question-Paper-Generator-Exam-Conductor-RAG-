@@ -1,0 +1,74 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getCurrentTeacherId } from "@/lib/auth-context";
+import { regenerateSingleQuestion } from "@/lib/generator";
+import {
+  addChatMessage,
+  getChunksForDocuments,
+  getQuestionPaperById,
+  saveQuestionPaperUpdate,
+} from "@/lib/repositories";
+
+export async function POST(
+  req: NextRequest,
+  ctx: { params: Promise<{ id: string }> }
+) {
+  try {
+    const teacherId = await getCurrentTeacherId();
+    const { id } = await ctx.params;
+    const record = getQuestionPaperById(teacherId, id);
+    if (!record) {
+      return NextResponse.json({ error: "Question paper not found." }, { status: 404 });
+    }
+
+    const { questionId, instruction } = (await req.json()) as {
+      questionId: string;
+      instruction?: string;
+    };
+
+    if (!questionId) {
+      return NextResponse.json(
+        { error: "questionId is required." },
+        { status: 400 }
+      );
+    }
+
+    const chunks = getChunksForDocuments(
+      teacherId,
+      record.config.documentIds?.length ? record.config.documentIds : undefined
+    );
+
+    const { updatedPaper, regeneratedQuestion } = await regenerateSingleQuestion({
+      paper: record.paper,
+      config: record.config,
+      questionId,
+      instruction,
+      chunks,
+    });
+
+    const saved = saveQuestionPaperUpdate({
+      teacherId,
+      paperId: id,
+      paper: updatedPaper,
+      status: record.status === "Approved" ? "Under Review" : record.status,
+    });
+
+    addChatMessage({
+      paperId: id,
+      teacherId,
+      role: "assistant",
+      content: `Regenerated **Q${regeneratedQuestion.questionNumber}** (${regeneratedQuestion.unitOrTopic}, ${regeneratedQuestion.difficulty}). Marked for teacher review on the canvas.`,
+      appliedSummary: `Regenerated Q${regeneratedQuestion.questionNumber}`,
+    });
+
+    return NextResponse.json({
+      paper: saved,
+      regeneratedQuestion,
+    });
+  } catch (error) {
+    console.error("[POST /api/papers/[id]/regenerate-question]", error);
+    return NextResponse.json(
+      { error: "Failed to regenerate question." },
+      { status: 500 }
+    );
+  }
+}

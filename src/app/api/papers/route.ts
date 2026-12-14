@@ -1,0 +1,129 @@
+import crypto from "node:crypto";
+import { NextRequest, NextResponse } from "next/server";
+import { getCurrentTeacher } from "@/lib/auth-context";
+import { getDb } from "@/lib/db";
+import { generateQuestionPaperWithRAG } from "@/lib/generator";
+import {
+  addChatMessage,
+  getChunksForDocuments,
+  getQuestionPaperById,
+  listQuestionPapers,
+  logActivity,
+} from "@/lib/repositories";
+import { QuestionPaperConfig } from "@/lib/types";
+import { validateQuestionPaper } from "@/lib/validator";
+
+export async function GET(req: NextRequest) {
+  try {
+    const teacher = await getCurrentTeacher();
+    const { searchParams } = req.nextUrl;
+    const status = searchParams.get("status")?.trim();
+    const query = searchParams.get("q")?.trim().toLowerCase();
+
+    let papers = listQuestionPapers(teacher.id);
+
+    if (status && status !== "All") {
+      papers = papers.filter((p) => p.status === status);
+    }
+    if (query) {
+      papers = papers.filter(
+        (p) =>
+          p.title.toLowerCase().includes(query) ||
+          p.subject.toLowerCase().includes(query) ||
+          p.examName.toLowerCase().includes(query)
+      );
+    }
+
+    return NextResponse.json({ papers });
+  } catch (error) {
+    console.error("[GET /api/papers]", error);
+    return NextResponse.json(
+      { error: "Failed to load question papers." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const teacher = await getCurrentTeacher();
+    const config = (await req.json()) as QuestionPaperConfig;
+
+    if (!config.subject || !config.examName || !config.sectionBlueprints?.length) {
+      return NextResponse.json(
+        { error: "Subject, exam name, and at least one section are required." },
+        { status: 400 }
+      );
+    }
+
+    const chunks = getChunksForDocuments(
+      teacher.id,
+      config.documentIds?.length ? config.documentIds : undefined
+    );
+
+    const paper = await generateQuestionPaperWithRAG({
+      config,
+      chunks,
+      defaultInstructions: teacher.defaultInstructions,
+    });
+
+    const validation = validateQuestionPaper(paper, config);
+    const paperId = `paper-${crypto.randomUUID().slice(0, 8)}`;
+    const now = new Date().toISOString();
+
+    const db = getDb();
+    db.prepare(`
+      INSERT INTO question_papers (
+        id, teacher_id, title, subject, exam_name, institution_name,
+        total_marks, duration_minutes, status, set_label,
+        config_json, paper_json, validation_json, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      paperId,
+      teacher.id,
+      config.title || `${config.subject} — ${config.examName}`,
+      config.subject,
+      config.examName,
+      config.institutionName || teacher.institution,
+      config.totalMarks,
+      config.durationMinutes,
+      "Draft",
+      config.setLabel || "Set A",
+      JSON.stringify(config),
+      JSON.stringify(paper),
+      JSON.stringify(validation),
+      now,
+      now
+    );
+
+    const modeNote =
+      paper.generationMeta?.mode === "gemini"
+        ? `using Gemini (${paper.generationMeta.model})`
+        : "using Local RAG Synthesizer (configure GEMINI_API_KEY in .env.local for Gemini LLM)";
+
+    addChatMessage({
+      paperId,
+      teacherId: teacher.id,
+      role: "assistant",
+      content: `Generated **${config.title || config.examName}** (${config.totalMarks} marks, ${validation.computedQuestionCount} questions) grounded in **${paper.generationMeta?.retrievedChunkCount ?? 0} retrieved study passages** ${modeNote}. You can edit questions directly on the canvas or ask me here to modify difficulty, swap topics, or regenerate questions.`,
+      appliedSummary: `Generated ${validation.computedQuestionCount} questions (${config.totalMarks} marks)`,
+    });
+
+    logActivity({
+      teacherId: teacher.id,
+      action: "generated",
+      entityType: "paper",
+      entityId: paperId,
+      summary: `Generated "${config.title || config.examName}" (${config.totalMarks} marks)`,
+    });
+
+    const created = getQuestionPaperById(teacher.id, paperId);
+    return NextResponse.json({ paper: created }, { status: 201 });
+  } catch (error) {
+    console.error("[POST /api/papers]", error);
+    return NextResponse.json(
+      { error: "Failed to generate question paper." },
+      { status: 500 }
+    );
+  }
+}

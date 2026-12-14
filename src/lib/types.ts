@@ -1,0 +1,259 @@
+export type DocumentStatus = "Uploaded" | "Processing" | "Processed" | "Failed";
+export type DocumentFileType = "PDF" | "DOCX" | "TXT";
+
+export type QuestionType = "MCQ" | "Short Answer" | "Long Answer" | "Case Study";
+export type DifficultyLevel = "Easy" | "Medium" | "Hard";
+export type BloomLevel =
+  | "Remember"
+  | "Understand"
+  | "Apply"
+  | "Analyze"
+  | "Evaluate"
+  | "Create";
+
+export type PaperStatus = "Draft" | "Under Review" | "Approved";
+
+export interface TeacherProfile {
+  id: string;
+  name: string;
+  email: string;
+  institution: string;
+  department: string;
+  designation: string;
+  defaultInstructions: string;
+  preferences: {
+    defaultDurationMinutes: number;
+    defaultTotalMarks: number;
+    includeBloomByDefault: boolean;
+    includeMarkingSchemeByDefault: boolean;
+    compactPaperLayout: boolean;
+  };
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StudyDocument {
+  id: string;
+  teacherId: string;
+  title: string;
+  fileName: string;
+  fileType: DocumentFileType;
+  subject: string;
+  academicLevel: string;
+  unitTags: string[];
+  fileSize: number;
+  filePath: string | null;
+  extractedText: string;
+  chunkCount: number;
+  status: DocumentStatus;
+  errorMessage: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DocumentChunk {
+  id: string;
+  documentId: string;
+  teacherId: string;
+  chunkIndex: number;
+  content: string;
+  unitHint: string | null;
+  tokenCount: number;
+  embedding: number[] | null;
+  keywords: string[];
+}
+
+export interface RetrievedChunk {
+  chunkId: string;
+  documentId: string;
+  documentTitle: string;
+  chunkIndex: number;
+  unitHint: string | null;
+  content: string;
+  score: number;
+}
+
+export interface QuestionSourceRef {
+  documentId: string;
+  documentTitle: string;
+  chunkIndex: number;
+  excerpt: string;
+}
+
+export interface QuestionItem {
+  id: string;
+  questionNumber: number;
+  text: string;
+  type: QuestionType;
+  marks: number;
+  difficulty: DifficultyLevel;
+  bloomLevel: BloomLevel;
+  unitOrTopic: string;
+  options?: string[];
+  correctAnswer?: string;
+  markingGuidance?: string;
+  sourceRefs: QuestionSourceRef[];
+  approved: boolean;
+  needsReview: boolean;
+  reviewNote?: string;
+}
+
+export interface PaperSection {
+  id: string;
+  title: string;
+  description: string;
+  questionType: QuestionType;
+  marksPerQuestion: number;
+  questions: QuestionItem[];
+}
+
+export interface QuestionPaperContent {
+  header: {
+    institutionName: string;
+    examName: string;
+    subject: string;
+    subjectCode?: string;
+    setLabel: string;
+    durationMinutes: number;
+    totalMarks: number;
+    academicTerm?: string;
+  };
+  generalInstructions: string[];
+  sections: PaperSection[];
+  generationMeta?: {
+    mode: "gemini" | "local-rag-fallback";
+    model: string;
+    retrievedChunkCount: number;
+    generatedAt: string;
+  };
+}
+
+export interface SectionBlueprint {
+  id: string;
+  title: string;
+  questionType: QuestionType;
+  questionCount: number;
+  marksPerQuestion: number;
+}
+
+export interface QuestionPaperConfig {
+  title: string;
+  subject: string;
+  subjectCode?: string;
+  examName: string;
+  institutionName: string;
+  academicTerm?: string;
+  setLabel: string;
+  totalMarks: number;
+  durationMinutes: number;
+  questionCount: number;
+  questionTypes: QuestionType[];
+  difficultyDistribution: {
+    Easy: number;
+    Medium: number;
+    Hard: number;
+  };
+  bloomEnabled: boolean;
+  bloomLevels: BloomLevel[];
+  units: string[];
+  documentIds: string[];
+  sectionBlueprints: SectionBlueprint[];
+  additionalInstructions: string;
+}
+
+export interface ValidationIssue {
+  id: string;
+  severity: "error" | "warning";
+  code: string;
+  title: string;
+  description: string;
+  questionIds?: string[];
+  sectionId?: string;
+}
+
+export interface DuplicatePair {
+  questionAId: string;
+  questionANumber: string;
+  questionBId: string;
+  questionBNumber: string;
+  similarity: number;
+  severity: "error" | "warning";
+  excerptA: string;
+  excerptB: string;
+}
+
+export interface ValidationReport {
+  valid: boolean; // true when blockingErrors.length === 0
+  computedTotalMarks: number;
+  configuredTotalMarks: number;
+  computedQuestionCount: number;
+  configuredQuestionCount: number;
+  approvedQuestionCount: number;
+  unapprovedQuestionCount: number;
+  sectionBreakdown: {
+    sectionId: string;
+    title: string;
+    questionCount: number;
+    totalMarks: number;
+    expectedMarks: number;
+  }[];
+  difficultyBreakdown: {
+    level: DifficultyLevel;
+    count: number;
+    percentage: number;
+    targetPercentage: number;
+  }[];
+  bloomBreakdown: {
+    level: BloomLevel;
+    count: number;
+    percentage: number;
+  }[];
+  unitCoverage: {
+    unit: string;
+    questionCount: number;
+    totalMarks: number;
+    covered: boolean;
+  }[];
+  duplicatePairs: DuplicatePair[];
+  blockingErrors: ValidationIssue[];
+  warnings: ValidationIssue[];
+  validatedAt: string;
+}
+
+export interface QuestionPaperRecord {
+  id: string;
+  teacherId: string;
+  title: string;
+  subject: string;
+  examName: string;
+  institutionName: string;
+  totalMarks: number;
+  durationMinutes: number;
+  status: PaperStatus;
+  setLabel: string;
+  config: QuestionPaperConfig;
+  paper: QuestionPaperContent;
+  validation: ValidationReport;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ChatMessageRecord {
+  id: string;
+  paperId: string;
+  teacherId: string;
+  role: "user" | "assistant" | "system";
+  content: string;
+  appliedSummary?: string | null;
+  createdAt: string;
+}
+
+export interface ActivityLogRecord {
+  id: string;
+  teacherId: string;
+  action: string;
+  entityType: "document" | "paper" | "profile";
+  entityId: string;
+  summary: string;
+  createdAt: string;
+}
