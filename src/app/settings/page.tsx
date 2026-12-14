@@ -255,28 +255,24 @@ export default function ProfileAndSettingsPage() {
   return (
     <div className="mx-auto max-w-4xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+        <h1 className="text-2xl font-bold tracking-tight text-[#09245E]">
           Profile &amp; Settings
         </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Manage your faculty profile, connect your own Gemini API key for RAG, and
-          configure default examination templates.
+        <p className="mt-0.5 text-xs text-slate-500">
+          Gemini API key, faculty profile, defaults &amp; password
         </p>
       </div>
 
       {/* Personal Gemini API Key Section */}
-      <section className="rounded-2xl border border-blue-200 bg-white p-6 shadow-xs">
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
-          <div>
-            <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
-              <Sparkles className="h-4 w-4 text-blue-600" />
-              Your Gemini API Key (Required for Live RAG)
+      <section className="rounded-3xl border border-[#1769F5]/25 bg-white p-6 shadow-[0_8px_30px_rgb(9,36,94,0.04)] transition-all duration-300 hover:shadow-[0_12px_32px_rgb(23,105,245,0.07)]">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-[#1769F5]/10 text-[#1769F5]">
+              <Sparkles className="h-4 w-4" />
+            </span>
+            <h2 className="text-base font-bold text-[#09245E]">
+              Gemini API Key
             </h2>
-            <p className="mt-1 text-xs text-slate-600">
-              Enter your own Google Gemini API key. It is stored securely on the
-              server for your workspace and used to embed uploaded PDFs/DOCX and
-              generate syllabus-grounded question papers.
-            </p>
           </div>
 
           {profile.hasCustomGeminiKey ? (
@@ -285,13 +281,13 @@ export default function ProfileAndSettingsPage() {
               Connected ({profile.maskedGeminiKey})
             </span>
           ) : profile.activeAiSource === "server-env" ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700 ring-1 ring-blue-200">
-              Using Server Default Key
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-[#1769F5] ring-1 ring-blue-200">
+              Server Default Active
             </span>
           ) : (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-200">
               <AlertCircle className="h-3.5 w-3.5" />
-              No API Key Configured
+              Not Configured
             </span>
           )}
         </div>
@@ -305,10 +301,10 @@ export default function ProfileAndSettingsPage() {
                 onChange={(e) => setApiKeyInput(e.target.value)}
                 placeholder={
                   profile.hasCustomGeminiKey
-                    ? `Current key: ${profile.maskedGeminiKey} — paste a new key to replace`
-                    : "Paste your Gemini API key (e.g. AIzaSy...)"
+                    ? `Current key: ${profile.maskedGeminiKey} — paste new key to replace`
+                    : "Paste your Gemini API key (AIzaSy...)"
                 }
-                className="w-full rounded-xl border border-slate-300 py-2.5 pl-3.5 pr-10 text-sm text-slate-900 focus:border-blue-500 focus:outline-hidden"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50/50 py-2.5 pl-3.5 pr-10 text-sm text-slate-900 transition focus:border-[#1769F5] focus:bg-white focus:outline-hidden"
               />
               <button
                 type="button"
@@ -327,7 +323,7 @@ export default function ProfileAndSettingsPage() {
             <button
               type="submit"
               disabled={savingKey || !apiKeyInput.trim()}
-              className="inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-blue-700 disabled:opacity-50"
+              className="inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-2xl bg-[#1769F5] px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-blue-700 disabled:opacity-50"
             >
               {savingKey ? (
                 <>
@@ -337,7 +333,7 @@ export default function ProfileAndSettingsPage() {
               ) : (
                 <>
                   <KeyRound className="h-4 w-4" />
-                  Verify &amp; Save Key
+                  Verify &amp; Save
                 </>
               )}
             </button>
@@ -347,7 +343,7 @@ export default function ProfileAndSettingsPage() {
                 type="button"
                 onClick={handleRemoveApiKey}
                 disabled={savingKey}
-                className="inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                className="inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 disabled:opacity-50"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 Remove
@@ -355,17 +351,14 @@ export default function ProfileAndSettingsPage() {
             )}
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
-            <span>
-              Supports Gemini embeddings (<code className="rounded bg-slate-100 px-1">gemini-embedding-001</code>) &amp; structured question generation.
-            </span>
+          <div className="flex justify-end">
             <a
               href="https://aistudio.google.com/apikey"
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 font-semibold text-blue-600 hover:underline"
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1769F5] hover:underline"
             >
-              Get a Gemini API key <ExternalLink className="h-3 w-3" />
+              Get Gemini API key <ExternalLink className="h-3 w-3" />
             </a>
           </div>
 
@@ -385,11 +378,13 @@ export default function ProfileAndSettingsPage() {
 
       <form onSubmit={handleSave} className="space-y-6">
         {/* Teacher Profile */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-          <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
-            <User className="h-4 w-4 text-blue-600" />
-            <h2 className="text-base font-bold text-slate-900">
-              Teacher Profile Information
+        <section className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-[0_8px_30px_rgb(9,36,94,0.04)] transition-all duration-300 hover:shadow-[0_12px_32px_rgb(23,105,245,0.07)]">
+          <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3">
+            <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-[#09245E] text-white">
+              <User className="h-3.5 w-3.5" />
+            </span>
+            <h2 className="text-base font-bold text-[#09245E]">
+              Faculty Profile
             </h2>
           </div>
 
@@ -402,7 +397,7 @@ export default function ProfileAndSettingsPage() {
                 type="text"
                 value={profile.name}
                 onChange={(e) => setProfile({ ...profile, name: e.target.value })}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2 text-sm transition focus:border-[#1769F5] focus:bg-white focus:outline-hidden"
               />
             </div>
 
@@ -414,13 +409,13 @@ export default function ProfileAndSettingsPage() {
                 type="email"
                 value={profile.email}
                 onChange={(e) => setProfile({ ...profile, email: e.target.value })}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2 text-sm transition focus:border-[#1769F5] focus:bg-white focus:outline-hidden"
               />
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-slate-700">
-                Institution Name
+                Institution
               </label>
               <input
                 type="text"
@@ -428,7 +423,7 @@ export default function ProfileAndSettingsPage() {
                 onChange={(e) =>
                   setProfile({ ...profile, institution: e.target.value })
                 }
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2 text-sm transition focus:border-[#1769F5] focus:bg-white focus:outline-hidden"
               />
             </div>
 
@@ -442,7 +437,7 @@ export default function ProfileAndSettingsPage() {
                 onChange={(e) =>
                   setProfile({ ...profile, department: e.target.value })
                 }
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2 text-sm transition focus:border-[#1769F5] focus:bg-white focus:outline-hidden"
               />
             </div>
 
@@ -456,37 +451,37 @@ export default function ProfileAndSettingsPage() {
                 onChange={(e) =>
                   setProfile({ ...profile, designation: e.target.value })
                 }
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2 text-sm transition focus:border-[#1769F5] focus:bg-white focus:outline-hidden"
               />
             </div>
           </div>
         </section>
 
-        {/* Application Preferences */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-          <h2 className="border-b border-slate-100 pb-3 text-base font-bold text-slate-900">
-            Default Paper &amp; Application Preferences
+        {/* Exam Defaults */}
+        <section className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-[0_8px_30px_rgb(9,36,94,0.04)] transition-all duration-300 hover:shadow-[0_12px_32px_rgb(23,105,245,0.07)]">
+          <h2 className="border-b border-slate-100 pb-3 text-base font-bold text-[#09245E]">
+            Default Exam Preferences
           </h2>
 
           <div className="mt-4 space-y-4">
             <div>
               <label className="block text-xs font-semibold text-slate-700">
-                Default General Examination Instructions
+                Default General Instructions
               </label>
               <textarea
-                rows={4}
+                rows={3}
                 value={profile.defaultInstructions}
                 onChange={(e) =>
                   setProfile({ ...profile, defaultInstructions: e.target.value })
                 }
-                className="mt-1 w-full rounded-lg border border-slate-300 p-3 text-xs leading-relaxed text-slate-800"
+                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50/50 p-3 text-xs leading-relaxed text-slate-800 transition focus:border-[#1769F5] focus:bg-white focus:outline-hidden"
               />
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <label className="block text-xs font-semibold text-slate-700">
-                  Default Duration (minutes)
+                  Default Duration (mins)
                 </label>
                 <input
                   type="number"
@@ -500,7 +495,7 @@ export default function ProfileAndSettingsPage() {
                       },
                     })
                   }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2 text-sm transition focus:border-[#1769F5] focus:bg-white focus:outline-hidden"
                 />
               </div>
 
@@ -520,12 +515,12 @@ export default function ProfileAndSettingsPage() {
                       },
                     })
                   }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2 text-sm transition focus:border-[#1769F5] focus:bg-white focus:outline-hidden"
                 />
               </div>
             </div>
 
-            <div className="space-y-2 pt-2">
+            <div className="space-y-2 pt-1">
               <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
                 <input
                   type="checkbox"
@@ -539,9 +534,9 @@ export default function ProfileAndSettingsPage() {
                       },
                     })
                   }
-                  className="h-4 w-4 rounded border-slate-300 text-blue-600"
+                  className="h-4 w-4 rounded border-slate-300 accent-[#1769F5]"
                 />
-                Enable Bloom&apos;s Taxonomy alignment by default in Generator
+                Enable Bloom&apos;s Taxonomy by default
               </label>
               <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
                 <input
@@ -556,9 +551,9 @@ export default function ProfileAndSettingsPage() {
                       },
                     })
                   }
-                  className="h-4 w-4 rounded border-slate-300 text-blue-600"
+                  className="h-4 w-4 rounded border-slate-300 accent-[#1769F5]"
                 />
-                Generate suggested marking guidance for descriptive questions
+                Generate suggested marking guidance
               </label>
             </div>
           </div>
@@ -570,8 +565,7 @@ export default function ProfileAndSettingsPage() {
               </span>
             ) : savedBanner ? (
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
-                <CheckCircle2 className="h-4 w-4" /> Settings saved to your
-                account.
+                <CheckCircle2 className="h-4 w-4" /> Settings saved.
               </span>
             ) : (
               <span />
@@ -580,27 +574,28 @@ export default function ProfileAndSettingsPage() {
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-blue-700 disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-2xl bg-[#1769F5] px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-700 disabled:opacity-50"
             >
               <Save className="h-4 w-4" />
-              {saving ? "Saving..." : "Save Profile & Preferences"}
+              {saving ? "Saving..." : "Save Preferences"}
             </button>
           </div>
         </section>
       </form>
 
       {/* Account Security & Password Management */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+      <section className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-[0_8px_30px_rgb(9,36,94,0.04)]">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-          <div className="flex items-center gap-2">
-            <Shield className="h-4 w-4 text-slate-700" />
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-[#09245E] text-white">
+              <Shield className="h-3.5 w-3.5" />
+            </span>
             <div>
-              <h3 className="text-base font-bold text-slate-900">
-                Account &amp; Password Management
+              <h3 className="text-base font-bold text-[#09245E]">
+                Account &amp; Password
               </h3>
               <p className="text-xs text-slate-500">
-                Signed in as <span className="font-semibold text-slate-700">{profile.email}</span> — all
-                documents, papers, and API keys are isolated to your account.
+                Signed in as <span className="font-semibold text-slate-700">{profile.email}</span>
               </p>
             </div>
           </div>
@@ -609,7 +604,7 @@ export default function ProfileAndSettingsPage() {
             type="button"
             onClick={handleSignOut}
             disabled={signingOut}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-2xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 disabled:opacity-50"
           >
             <LogOut className="h-3.5 w-3.5" />
             {signingOut ? "Signing out..." : "Sign Out"}
@@ -628,13 +623,13 @@ export default function ProfileAndSettingsPage() {
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
                 placeholder="••••••••"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2 text-sm transition focus:border-[#1769F5] focus:bg-white focus:outline-hidden"
               />
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-slate-700">
-                New Password (min 8 chars)
+                New Password
               </label>
               <input
                 type="password"
@@ -642,14 +637,14 @@ export default function ProfileAndSettingsPage() {
                 minLength={8}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="••••••••"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                placeholder="Min 8 characters"
+                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2 text-sm transition focus:border-[#1769F5] focus:bg-white focus:outline-hidden"
               />
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-slate-700">
-                Confirm New Password
+                Confirm Password
               </label>
               <input
                 type="password"
@@ -657,8 +652,8 @@ export default function ProfileAndSettingsPage() {
                 minLength={8}
                 value={confirmNewPassword}
                 onChange={(e) => setConfirmNewPassword(e.target.value)}
-                placeholder="••••••••"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                placeholder="Repeat password"
+                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2 text-sm transition focus:border-[#1769F5] focus:bg-white focus:outline-hidden"
               />
             </div>
           </div>
@@ -684,7 +679,7 @@ export default function ProfileAndSettingsPage() {
             <button
               type="submit"
               disabled={savingPassword}
-              className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-2xl bg-[#09245E] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#1769F5] disabled:opacity-50"
             >
               <Lock className="h-3.5 w-3.5" />
               {savingPassword ? "Updating..." : "Update Password"}

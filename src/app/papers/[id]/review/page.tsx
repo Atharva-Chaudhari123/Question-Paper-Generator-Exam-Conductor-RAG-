@@ -318,12 +318,12 @@ export default function PaperReviewPage({
             <ArrowLeft className="h-3.5 w-3.5" /> Back to AI Workspace
           </Link>
           <div className="mt-1.5 flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-              Review &amp; Validation: {record.title}
+            <h1 className="text-2xl font-bold tracking-tight text-[#09245E]">
+              {record.title}
             </h1>
             <PaperStatusBadge status={record.status} />
           </div>
-          <p className="mt-1 text-sm text-slate-600">
+          <p className="mt-0.5 text-xs text-slate-500">
             {record.subject} · {record.examName} · {record.setLabel}
           </p>
         </div>
@@ -333,7 +333,7 @@ export default function PaperReviewPage({
             <button
               type="button"
               onClick={handleMoveToReview}
-              className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              className="rounded-2xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
             >
               Mark Under Review
             </button>
@@ -343,48 +343,48 @@ export default function PaperReviewPage({
               type="button"
               onClick={handleApprovePaper}
               disabled={!canApprove || approvingPaper}
-              className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+              className="inline-flex items-center gap-2 rounded-2xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300"
             >
               <ShieldCheck className="h-4 w-4" />
-              {approvingPaper ? "Approving..." : "Approve Question Paper"}
+              {approvingPaper ? "Approving..." : "Approve Paper"}
             </button>
           ) : (
-            <div className="inline-flex items-center gap-2 rounded-xl bg-emerald-50 px-4 py-2 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
+            <div className="inline-flex items-center gap-2 rounded-2xl bg-emerald-50 px-4 py-2 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
               <CheckCircle2 className="h-4 w-4" />
-              Teacher Approved &amp; Export Ready
+              Approved
             </div>
           )}
         </div>
       </div>
 
       {actionError && (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">
           {actionError}
         </div>
       )}
 
-      {/* Distribution Analytics: Section Marks + Difficulty Pie Chart (2-column, natural height) */}
+      {/* Distribution Analytics */}
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
         {/* Section Breakdown */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-          <h3 className="text-sm font-bold text-slate-900">
+        <section className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-[0_8px_30px_rgb(9,36,94,0.04)] transition-all duration-300 hover:shadow-[0_12px_32px_rgb(23,105,245,0.07)]">
+          <h3 className="text-sm font-bold text-[#09245E]">
             Section-Wise Marks
           </h3>
           <div className="mt-3 space-y-2">
             {validation.sectionBreakdown.map((sec) => (
               <div
                 key={sec.sectionId}
-                className="flex items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2 text-xs"
+                className="flex items-center justify-between gap-3 rounded-2xl bg-slate-50 px-3.5 py-2.5 text-xs"
               >
                 <div className="min-w-0">
-                  <p className="truncate font-semibold text-slate-800">
+                  <p className="truncate font-semibold text-[#09245E]">
                     {sec.title}
                   </p>
                   <p className="text-[11px] text-slate-500">
                     {sec.questionCount} question(s)
                   </p>
                 </div>
-                <span className="shrink-0 font-bold text-slate-900">
+                <span className="shrink-0 font-bold text-[#09245E]">
                   {sec.totalMarks}m
                 </span>
               </div>
@@ -393,8 +393,8 @@ export default function PaperReviewPage({
         </section>
 
         {/* Difficulty Pie Chart */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-          <h3 className="text-sm font-bold text-slate-900">
+        <section className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-[0_8px_30px_rgb(9,36,94,0.04)] transition-all duration-300 hover:shadow-[0_12px_32px_rgb(23,105,245,0.07)]">
+          <h3 className="text-sm font-bold text-[#09245E]">
             Difficulty Distribution
           </h3>
           <DifficultyPieChart
@@ -404,22 +404,22 @@ export default function PaperReviewPage({
         </section>
       </div>
 
-      {/* Unit Coverage (Full-width multi-column grid, zero tall blank space) */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+      {/* Unit Coverage */}
+      <section className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-[0_8px_30px_rgb(9,36,94,0.04)] transition-all duration-300 hover:shadow-[0_12px_32px_rgb(23,105,245,0.07)]">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-bold text-slate-900">
-            Unit / Topic Coverage
+          <h3 className="text-sm font-bold text-[#09245E]">
+            Unit Coverage
           </h3>
           <span className="text-xs text-slate-500">
             {validation.unitCoverage.filter((u) => u.covered).length} /{" "}
-            {validation.unitCoverage.length} unit(s) covered
+            {validation.unitCoverage.length} covered
           </span>
         </div>
         <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
           {validation.unitCoverage.map((u) => (
             <div
               key={u.unit}
-              className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs ${
+              className={`flex items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5 text-xs ${
                 u.covered
                   ? "bg-emerald-50/70 text-emerald-900"
                   : "bg-amber-50/70 text-amber-900"
@@ -438,9 +438,9 @@ export default function PaperReviewPage({
 
       {/* Duplicate Detection Inspector */}
       {validation.duplicatePairs.length > 0 && (
-        <section className="rounded-2xl border border-amber-300 bg-white p-5 shadow-xs">
-          <h3 className="text-sm font-bold text-slate-900">
-            Duplicate / Similarity Alerts ({validation.duplicatePairs.length})
+        <section className="rounded-3xl border border-amber-300 bg-white p-6 shadow-[0_8px_30px_rgb(9,36,94,0.04)]">
+          <h3 className="text-sm font-bold text-[#09245E]">
+            Similarity Alerts ({validation.duplicatePairs.length})
           </h3>
           <div className="mt-3 space-y-3">
             {validation.duplicatePairs.map((pair, idx) => (
@@ -487,16 +487,12 @@ export default function PaperReviewPage({
         </section>
       )}
 
-      {/* Question-by-Question Review Table */}
-      <section className="rounded-2xl border border-slate-200 bg-white shadow-xs">
+      {/* Question-by-Question Review */}
+      <section className="overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-[0_8px_30px_rgb(9,36,94,0.04)]">
         <div className="border-b border-slate-100 px-6 py-4">
-          <h2 className="text-base font-bold text-slate-900">
-            Question-by-Question Verification
+          <h2 className="text-base font-bold text-[#09245E]">
+            Questions ({validation.computedQuestionCount})
           </h2>
-          <p className="text-xs text-slate-500">
-            Edit, replace, regenerate, remove, or approve individual questions before
-            finalizing the paper.
-          </p>
         </div>
 
         <div className="divide-y divide-slate-100">
@@ -624,9 +620,9 @@ export default function PaperReviewPage({
         </div>
       </section>
 
-      {/* Bottom Summary Strip: Total Marks, Question Count, Teacher Sign-Off */}
+      {/* Bottom Summary Strip */}
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+        <div className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgb(9,36,94,0.04)]">
           <p className="text-xs font-semibold text-slate-500">Total Marks</p>
           <p
             className={`mt-1 text-2xl font-bold ${
@@ -637,72 +633,60 @@ export default function PaperReviewPage({
           >
             {validation.computedTotalMarks} / {validation.configuredTotalMarks}
           </p>
-          <p className="text-[11px] text-slate-500">Deterministic marks sum</p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+        <div className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgb(9,36,94,0.04)]">
           <p className="text-xs font-semibold text-slate-500">Question Count</p>
-          <p className="mt-1 text-2xl font-bold text-slate-900">
+          <p className="mt-1 text-2xl font-bold text-[#09245E]">
             {validation.computedQuestionCount} / {validation.configuredQuestionCount}
           </p>
-          <p className="text-[11px] text-slate-500">
-            Across {validation.sectionBreakdown.length} sections
-          </p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+        <div className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgb(9,36,94,0.04)]">
           <p className="text-xs font-semibold text-slate-500">
-            Teacher Sign-Off
+            Approved Questions
           </p>
-          <p className="mt-1 text-2xl font-bold text-slate-900">
+          <p className="mt-1 text-2xl font-bold text-[#09245E]">
             {validation.approvedQuestionCount} / {validation.computedQuestionCount}
-          </p>
-          <p className="text-[11px] text-slate-500">
-            {validation.unapprovedQuestionCount} awaiting verification
           </p>
         </div>
       </section>
 
-      {/* Export Panel with Preview Button */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+      {/* Export Panel */}
+      <section className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-[0_8px_30px_rgb(9,36,94,0.04)]">
         <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
           <div>
-            <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
-              <FileDown className="h-5 w-5 text-blue-600" />
-              Export Question Paper (PDF &amp; Word DOCX)
+            <h2 className="flex items-center gap-2 text-base font-bold text-[#09245E]">
+              <FileDown className="h-5 w-5 text-[#1769F5]" />
+              Preview &amp; Export
             </h2>
-            <p className="mt-1 text-xs text-slate-600">
-              {record.status === "Approved"
-                ? "This paper is approved and ready for official academic distribution."
-                : "Preview the formatted paper and approve above before official export."}
-            </p>
             <div className="mt-3 flex flex-wrap gap-4">
               <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
                 <input
                   type="checkbox"
                   checked={includeBloom}
                   onChange={(e) => setIncludeBloom(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300 text-blue-600"
+                  className="h-4 w-4 rounded border-slate-300 accent-[#1769F5]"
                 />
-                Include Bloom&apos;s Taxonomy Level Column
+                Bloom&apos;s Taxonomy Column
               </label>
               <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
                 <input
                   type="checkbox"
                   checked={includeAnswerKey}
                   onChange={(e) => setIncludeAnswerKey(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300 text-blue-600"
+                  className="h-4 w-4 rounded border-slate-300 accent-[#1769F5]"
                 />
-                Include Teacher Answer Key &amp; Marking Scheme
+                Answer Key &amp; Marking
               </label>
               <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
                 <input
                   type="checkbox"
                   checked={includeTags}
                   onChange={(e) => setIncludeTags(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300 text-blue-600"
+                  className="h-4 w-4 rounded border-slate-300 accent-[#1769F5]"
                 />
-                Show Difficulty &amp; Unit Tags
+                Difficulty &amp; Unit Tags
               </label>
             </div>
           </div>
@@ -711,7 +695,7 @@ export default function PaperReviewPage({
             <button
               type="button"
               onClick={() => setPreviewOpen(true)}
-              className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-sm font-semibold text-blue-700 shadow-xs hover:bg-blue-100"
+              className="inline-flex items-center gap-2 whitespace-nowrap rounded-2xl border border-[#1769F5]/25 bg-[#1769F5]/8 px-4 py-2.5 text-sm font-semibold text-[#1769F5] transition hover:bg-[#1769F5]/15"
             >
               <Eye className="h-4 w-4 shrink-0" />
               Preview Paper
@@ -719,7 +703,7 @@ export default function PaperReviewPage({
             <button
               type="button"
               onClick={() => triggerDownload("pdf")}
-              className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-slate-800"
+              className="inline-flex items-center gap-2 whitespace-nowrap rounded-2xl bg-[#09245E] px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:-translate-y-0.5 hover:bg-[#1769F5]"
             >
               <Download className="h-4 w-4 shrink-0" />
               Export PDF
@@ -727,10 +711,10 @@ export default function PaperReviewPage({
             <button
               type="button"
               onClick={() => triggerDownload("docx")}
-              className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 shadow-xs hover:bg-slate-50"
+              className="inline-flex items-center gap-2 whitespace-nowrap rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-[#09245E] shadow-xs transition hover:bg-slate-50"
             >
-              <Download className="h-4 w-4 shrink-0 text-blue-600" />
-              Export Word (.docx)
+              <Download className="h-4 w-4 shrink-0 text-[#1769F5]" />
+              Export Word
             </button>
           </div>
         </div>

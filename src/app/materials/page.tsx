@@ -289,12 +289,11 @@ export default function StudyMaterialsPage() {
       {/* Header */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Study Materials &amp; RAG Vector Library
+          <h1 className="text-2xl font-bold tracking-tight text-[#09245E]">
+            Study Materials
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Upload PDF/DOCX files or paste syllabus notes. Passages are chunked,
-            embedded with Gemini, and indexed for Hybrid Vector + BM25 retrieval.
+          <p className="mt-0.5 text-xs text-slate-500">
+            Upload syllabi, notes, or textbooks for RAG retrieval
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2.5 lg:flex-nowrap">
@@ -302,22 +301,22 @@ export default function StudyMaterialsPage() {
             type="button"
             onClick={handleReindexEmbeddings}
             disabled={reindexing}
-            className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 shadow-xs hover:bg-slate-50 disabled:opacity-50"
+            className="inline-flex items-center gap-2 whitespace-nowrap rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-[#09245E] shadow-xs transition hover:-translate-y-0.5 hover:bg-slate-50 disabled:opacity-50"
           >
             {reindexing ? (
-              <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
+              <Loader2 className="h-4 w-4 animate-spin text-[#1769F5]" />
             ) : (
-              <Database className="h-4 w-4 text-blue-600" />
+              <Database className="h-4 w-4 text-[#1769F5]" />
             )}
             <span>
               {reindexing
                 ? "Embedding..."
-                : `Sync Vector Index (${totalEmbedded}/${totalChunks})`}
+                : `Sync Vectors (${totalEmbedded}/${totalChunks})`}
             </span>
           </button>
           <Link
             href="/generator"
-            className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"
+            className="inline-flex items-center gap-2 whitespace-nowrap rounded-2xl bg-[#1769F5] px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-[#1769F5]/20 transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-700"
           >
             <Wand2 className="h-4 w-4 shrink-0" />
             Configure Question Paper
@@ -326,15 +325,13 @@ export default function StudyMaterialsPage() {
       </div>
 
       {needsGeminiKey && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200/80 bg-amber-50/90 px-4 py-3 text-xs text-amber-900">
           <span>
-            <strong>Gemini API key required for vector embeddings:</strong> Add your
-            Gemini API key in Profile &amp; Settings, then click{" "}
-            <em>Sync Vector Index</em> to embed your documents.
+            <strong>Gemini API key required for vector embeddings</strong>
           </span>
           <Link
             href="/settings"
-            className="font-semibold text-blue-700 underline hover:text-blue-800"
+            className="font-semibold text-[#1769F5] hover:underline"
           >
             Configure API Key →
           </Link>
@@ -342,40 +339,44 @@ export default function StudyMaterialsPage() {
       )}
 
       {/* Upload / Paste Card */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+      <section className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-[0_8px_30px_rgb(9,36,94,0.04)] transition-all duration-300 hover:shadow-[0_12px_32px_rgb(23,105,245,0.07)]">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
-            <UploadCloud className="h-5 w-5 text-blue-600" />
-            Add Study Material to RAG Index
-          </h2>
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-[#09245E] text-white">
+              <UploadCloud className="h-4 w-4" />
+            </span>
+            <h2 className="text-base font-bold text-[#09245E]">
+              Add Study Material
+            </h2>
+          </div>
 
-          <div className="flex rounded-lg bg-slate-100 p-1 text-xs font-semibold">
+          <div className="flex rounded-full bg-slate-100 p-1 text-xs font-semibold">
             <button
               type="button"
               onClick={() => setUploadMode("file")}
-              className={`rounded-md px-3 py-1 transition ${
+              className={`rounded-full px-3.5 py-1 transition ${
                 uploadMode === "file"
-                  ? "bg-white text-slate-900 shadow-xs"
+                  ? "bg-white text-[#09245E] shadow-xs"
                   : "text-slate-600"
               }`}
             >
-              Upload PDF / DOCX
+              Upload File
             </button>
             <button
               type="button"
               onClick={() => setUploadMode("text")}
-              className={`rounded-md px-3 py-1 transition ${
+              className={`rounded-full px-3.5 py-1 transition ${
                 uploadMode === "text"
-                  ? "bg-white text-slate-900 shadow-xs"
+                  ? "bg-white text-[#09245E] shadow-xs"
                   : "text-slate-600"
               }`}
             >
-              Paste Syllabus / Notes Text
+              Paste Text
             </button>
           </div>
         </div>
 
-        <form onSubmit={handleUpload} className="mt-4 grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <form onSubmit={handleUpload} className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-12">
           {/* File Dropzone or Textarea */}
           <div className="lg:col-span-5">
             {uploadMode === "file" ? (
@@ -386,7 +387,7 @@ export default function StudyMaterialsPage() {
                   const file = e.dataTransfer.files?.[0] || null;
                   handleFilePick(file);
                 }}
-                className="flex h-full min-h-[172px] cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/70 p-5 text-center transition hover:border-blue-400 hover:bg-blue-50/40"
+                className="flex h-full min-h-[172px] cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50/60 p-5 text-center transition-all duration-200 hover:border-[#1769F5] hover:bg-blue-50/40"
               >
                 <input
                   ref={fileInputRef}
@@ -395,23 +396,23 @@ export default function StudyMaterialsPage() {
                   className="hidden"
                   onChange={(e) => handleFilePick(e.target.files?.[0] || null)}
                 />
-                <FileText className="h-9 w-9 text-blue-600" />
+                <FileText className="h-9 w-9 text-[#1769F5]" />
                 {selectedFile ? (
                   <div className="mt-2">
-                    <p className="text-sm font-semibold text-slate-900">
+                    <p className="text-sm font-semibold text-[#09245E]">
                       {selectedFile.name}
                     </p>
                     <p className="text-xs text-slate-500">
-                      {formatBytes(selectedFile.size)} · Click to change file
+                      {formatBytes(selectedFile.size)} · Click to change
                     </p>
                   </div>
                 ) : (
                   <div className="mt-2">
-                    <p className="text-sm font-semibold text-slate-700">
-                      Drop PDF or DOCX here, or click to browse
+                    <p className="text-sm font-semibold text-[#09245E]">
+                      Drop PDF, DOCX, or TXT here
                     </p>
                     <p className="mt-1 text-xs text-slate-500">
-                      Supports text-based PDF, Word (.docx), and TXT/MD files
+                      or click to browse files
                     </p>
                   </div>
                 )}
@@ -422,8 +423,8 @@ export default function StudyMaterialsPage() {
                   rows={7}
                   value={rawText}
                   onChange={(e) => setRawText(e.target.value)}
-                  placeholder="Paste syllabus units, textbook excerpts, or lecture notes here..."
-                  className="h-full min-h-[172px] w-full rounded-xl border border-slate-300 bg-slate-50/50 p-3 text-xs leading-relaxed text-slate-900 focus:border-blue-500 focus:bg-white focus:outline-hidden"
+                  placeholder="Paste syllabus units or lecture notes..."
+                  className="h-full min-h-[172px] w-full rounded-2xl border border-slate-200 bg-slate-50/50 p-3.5 text-xs leading-relaxed text-slate-900 transition focus:border-[#1769F5] focus:bg-white focus:outline-hidden"
                 />
               </div>
             )}
@@ -433,54 +434,54 @@ export default function StudyMaterialsPage() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:col-span-7">
             <div className="sm:col-span-2">
               <label className="block text-xs font-semibold text-slate-700">
-                Document Title
+                Title
               </label>
               <input
                 type="text"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g. Unit 1–3 Lecture Notes or Course Syllabus"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-hidden"
+                placeholder="e.g. Unit 1–3 Lecture Notes"
+                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 text-sm text-slate-900 transition focus:border-[#1769F5] focus:bg-white focus:outline-hidden"
               />
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-slate-700">
-                Subject / Course
+                Subject
               </label>
               <input
                 type="text"
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
-                placeholder="e.g. Computer Networks, Physics"
+                placeholder="e.g. Computer Networks"
                 required
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-hidden"
+                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 text-sm text-slate-900 transition focus:border-[#1769F5] focus:bg-white focus:outline-hidden"
               />
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-slate-700">
-                Academic Level / Semester
+                Level (optional)
               </label>
               <input
                 type="text"
                 value={academicLevel}
                 onChange={(e) => setAcademicLevel(e.target.value)}
-                placeholder="e.g. B.Tech Semester V / Grade 12"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-hidden"
+                placeholder="e.g. B.Tech Sem V"
+                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 text-sm text-slate-900 transition focus:border-[#1769F5] focus:bg-white focus:outline-hidden"
               />
             </div>
 
             <div className="sm:col-span-2">
               <label className="block text-xs font-semibold text-slate-700">
-                Units / Topics (comma-separated, optional — auto-detected if blank)
+                Units / Topics (optional)
               </label>
               <input
                 type="text"
                 value={unitTags}
                 onChange={(e) => setUnitTags(e.target.value)}
-                placeholder="e.g. Unit 1: Architecture, Unit 2: Scheduling"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-hidden"
+                placeholder="Auto-detected if left blank"
+                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 text-sm text-slate-900 transition focus:border-[#1769F5] focus:bg-white focus:outline-hidden"
               />
             </div>
 
@@ -488,17 +489,17 @@ export default function StudyMaterialsPage() {
               <button
                 type="submit"
                 disabled={uploading}
-                className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50"
+                className="inline-flex items-center gap-2 rounded-2xl bg-[#09245E] px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#1769F5] disabled:opacity-50"
               >
                 {uploading ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    Chunking &amp; Embedding...
+                    Indexing...
                   </>
                 ) : (
                   <>
                     <UploadCloud className="h-4 w-4" />
-                    Process &amp; Vector Index
+                    Process &amp; Index
                   </>
                 )}
               </button>
@@ -507,32 +508,30 @@ export default function StudyMaterialsPage() {
         </form>
 
         {uploadError && (
-          <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-700">
+          <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-700">
             {uploadError}
           </div>
         )}
         {uploadSuccess && (
-          <div className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-700">
+          <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-700">
             {uploadSuccess}
           </div>
         )}
       </section>
 
-      {/* Live RAG Retrieval Playground */}
-      <section className="rounded-2xl border border-indigo-200 bg-white p-6 shadow-xs">
+      {/* Live RAG Retrieval */}
+      <section className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-[0_8px_30px_rgb(9,36,94,0.04)] transition-all duration-300 hover:shadow-[0_12px_32px_rgb(23,105,245,0.07)]">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
-              <Sparkles className="h-4 w-4 text-indigo-600" />
-              Test RAG Retrieval (Live Vector + BM25 Search)
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-[#1769F5]/10 text-[#1769F5]">
+              <Sparkles className="h-4 w-4" />
+            </span>
+            <h2 className="text-base font-bold text-[#09245E]">
+              Test RAG Search
             </h2>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Query your indexed study materials directly to verify which passages
-              and similarity scores the AI retrieves before generating questions.
-            </p>
           </div>
           {ragModeLabel && (
-            <span className="rounded-full bg-indigo-50 px-3 py-1 text-[11px] font-semibold text-indigo-700">
+            <span className="rounded-full bg-[#1769F5]/10 px-3 py-1 text-[11px] font-semibold text-[#1769F5]">
               {ragModeLabel}
             </span>
           )}
@@ -543,20 +542,20 @@ export default function StudyMaterialsPage() {
             type="text"
             value={ragQuery}
             onChange={(e) => setRagQuery(e.target.value)}
-            placeholder="Search any concept, definition, formula, or topic across your study materials..."
-            className="min-w-[240px] flex-1 rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-hidden"
+            placeholder="Search any concept or topic across uploaded notes..."
+            className="min-w-[240px] flex-1 rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 text-sm text-slate-900 transition focus:border-[#1769F5] focus:bg-white focus:outline-hidden"
           />
           <button
             type="submit"
             disabled={ragSearching || !ragQuery.trim()}
-            className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-2xl bg-[#1769F5] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:opacity-50"
           >
             {ragSearching ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
               <Search className="h-4 w-4" />
             )}
-            Retrieve Passages
+            Search
           </button>
         </form>
 
@@ -565,30 +564,25 @@ export default function StudyMaterialsPage() {
             {ragResults.map((res, idx) => (
               <div
                 key={res.chunkId}
-                className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5"
+                className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-slate-900">
-                    #{idx + 1} · {res.documentTitle} (Chunk #{res.chunkIndex + 1})
+                  <span className="text-xs font-bold text-[#09245E]">
+                    #{idx + 1} · {res.documentTitle} (#{res.chunkIndex + 1})
                   </span>
                   <div className="flex items-center gap-1.5 text-[10px] font-semibold">
-                    <span className="rounded bg-indigo-100 px-2 py-0.5 text-indigo-800">
-                      Fused {(res.score * 100).toFixed(0)}%
+                    <span className="rounded-full bg-[#1769F5]/10 px-2 py-0.5 text-[#1769F5]">
+                      {(res.score * 100).toFixed(0)}%
                     </span>
                     {typeof res.vectorScore === "number" && (
-                      <span className="rounded bg-emerald-100 px-2 py-0.5 text-emerald-800">
+                      <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-emerald-800">
                         Vec {(res.vectorScore * 100).toFixed(0)}%
-                      </span>
-                    )}
-                    {typeof res.keywordScore === "number" && (
-                      <span className="rounded bg-slate-200 px-2 py-0.5 text-slate-700">
-                        BM25 {(res.keywordScore * 100).toFixed(0)}%
                       </span>
                     )}
                   </div>
                 </div>
                 {res.unitHint && (
-                  <p className="mt-1 text-[11px] font-medium text-blue-700">
+                  <p className="mt-1 text-[11px] font-medium text-[#1769F5]">
                     {res.unitHint}
                   </p>
                 )}
@@ -611,23 +605,25 @@ export default function StudyMaterialsPage() {
       />
 
       {/* Document Table */}
-      <section className="rounded-2xl border border-slate-200 bg-white shadow-xs">
-        <div className="flex flex-col justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center">
-          <div className="flex items-center gap-2">
-            <BookOpen className="h-4 w-4 text-blue-600" />
-            <h2 className="text-base font-bold text-slate-900">
+      <section className="overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-[0_8px_30px_rgb(9,36,94,0.04)]">
+        <div className="flex flex-col justify-between gap-3 border-b border-slate-100 px-6 py-4 sm:flex-row sm:items-center">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-[#09245E] text-white">
+              <BookOpen className="h-3.5 w-3.5" />
+            </span>
+            <h2 className="text-base font-bold text-[#09245E]">
               Uploaded Documents ({filteredDocs.length})
             </h2>
           </div>
 
           <div className="relative w-full sm:w-72">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+            <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-slate-400" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search title, subject, filename..."
-              className="w-full rounded-lg border border-slate-200 py-2 pl-9 pr-3 text-xs text-slate-900 focus:border-blue-500 focus:outline-hidden"
+              placeholder="Search documents..."
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/50 py-2 pl-9 pr-3 text-xs text-slate-900 transition focus:border-[#1769F5] focus:bg-white focus:outline-hidden"
             />
           </div>
         </div>
@@ -638,27 +634,27 @@ export default function StudyMaterialsPage() {
           </div>
         ) : filteredDocs.length === 0 ? (
           <div className="p-10 text-center text-sm text-slate-500">
-            No matching study materials found. Upload a PDF/DOCX or paste notes above.
+            No study materials found.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-100 bg-slate-50/70 text-xs font-semibold uppercase tracking-wider text-slate-500">
                 <tr>
-                  <th className="px-5 py-3">Document</th>
+                  <th className="px-6 py-3">Document</th>
                   <th className="px-4 py-3">Type</th>
-                  <th className="px-4 py-3">Subject &amp; Level</th>
-                  <th className="px-4 py-3">RAG Vectors</th>
+                  <th className="px-4 py-3">Subject</th>
+                  <th className="px-4 py-3">Chunks</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3">Uploaded</th>
-                  <th className="px-5 py-3 text-right">Actions</th>
+                  <th className="px-6 py-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filteredDocs.map((doc) => (
-                  <tr key={doc.id} className="hover:bg-slate-50/70">
-                    <td className="px-5 py-3.5">
-                      <p className="font-semibold text-slate-900">{doc.title}</p>
+                  <tr key={doc.id} className="transition-colors hover:bg-blue-50/30">
+                    <td className="px-6 py-3.5">
+                      <p className="font-semibold text-[#09245E]">{doc.title}</p>
                       <p className="text-xs text-slate-500">
                         {doc.fileName} · {formatBytes(doc.fileSize)}
                       </p>
@@ -667,21 +663,21 @@ export default function StudyMaterialsPage() {
                           {doc.unitTags.slice(0, 3).map((tag) => (
                             <span
                               key={tag}
-                              className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600"
+                              className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600"
                             >
                               {tag}
                             </span>
                           ))}
                           {doc.unitTags.length > 3 && (
                             <span className="text-[10px] text-slate-400">
-                              +{doc.unitTags.length - 3} more
+                              +{doc.unitTags.length - 3}
                             </span>
                           )}
                         </div>
                       )}
                     </td>
                     <td className="px-4 py-3.5">
-                      <span className="rounded-md bg-blue-50 px-2 py-0.5 text-xs font-bold text-blue-700">
+                      <span className="rounded-lg bg-[#1769F5]/10 px-2.5 py-0.5 text-xs font-bold text-[#1769F5]">
                         {doc.fileType}
                       </span>
                     </td>
@@ -715,13 +711,12 @@ export default function StudyMaterialsPage() {
                     <td className="px-4 py-3.5 text-xs text-slate-500">
                       {new Date(doc.createdAt).toLocaleDateString()}
                     </td>
-                    <td className="px-5 py-3.5">
+                    <td className="px-6 py-3.5">
                       <div className="flex items-center justify-end gap-1.5">
                         <button
                           type="button"
                           onClick={() => handlePreview(doc)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                          title="Inspect extracted text and RAG chunks"
+                          className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
                         >
                           <Eye className="h-3.5 w-3.5" />
                           Inspect
@@ -729,15 +724,15 @@ export default function StudyMaterialsPage() {
                         <button
                           type="button"
                           onClick={() => triggerReplace(doc.id)}
-                          className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100"
-                          title="Replace document file"
+                          className="rounded-xl border border-slate-200 p-1.5 text-slate-600 transition hover:bg-slate-100"
+                          title="Replace document"
                         >
                           <RefreshCw className="h-3.5 w-3.5" />
                         </button>
                         <button
                           type="button"
                           onClick={() => handleDelete(doc)}
-                          className="rounded-lg border border-slate-200 p-1.5 text-rose-600 hover:bg-rose-50"
+                          className="rounded-xl border border-slate-200 p-1.5 text-rose-600 transition hover:bg-rose-50"
                           title="Delete document"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -755,20 +750,20 @@ export default function StudyMaterialsPage() {
       {/* Inspect Document Modal */}
       {previewDoc && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
-          <div className="flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
+          <div className="flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
               <div>
-                <h3 className="text-base font-bold text-slate-900">
+                <h3 className="text-base font-bold text-[#09245E]">
                   {previewDoc.title}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  {previewDoc.subject} · {previewDoc.chunkCount} indexed chunks
+                  {previewDoc.subject} · {previewDoc.chunkCount} chunks
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setPreviewDoc(null)}
-                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
+                className="rounded-xl p-1.5 text-slate-500 hover:bg-slate-100"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -780,17 +775,17 @@ export default function StudyMaterialsPage() {
                   Loading RAG chunks...
                 </div>
               ) : previewChunks.length === 0 ? (
-                <div className="whitespace-pre-wrap rounded-xl bg-slate-50 p-4 text-xs text-slate-600">
+                <div className="whitespace-pre-wrap rounded-2xl bg-slate-50 p-4 text-xs text-slate-600">
                   {previewDoc.extractedText || "No extracted text available."}
                 </div>
               ) : (
                 previewChunks.map((chunk) => (
                   <div
                     key={chunk.id}
-                    className="rounded-xl border border-slate-200 bg-slate-50/60 p-4"
+                    className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-slate-800">
+                      <span className="text-xs font-bold text-[#09245E]">
                         Chunk #{chunk.chunkIndex + 1}
                         {chunk.unitHint ? ` · ${chunk.unitHint}` : ""}
                       </span>
@@ -800,26 +795,12 @@ export default function StudyMaterialsPage() {
                         }`}
                       >
                         ~{chunk.tokenCount} tokens ·{" "}
-                        {chunk.hasEmbedding
-                          ? "Gemini Vector + BM25"
-                          : "BM25 Keyword Index"}
+                        {chunk.hasEmbedding ? "Vector Indexed" : "BM25 Indexed"}
                       </span>
                     </div>
                     <p className="mt-2 whitespace-pre-wrap text-xs leading-relaxed text-slate-700">
                       {chunk.content}
                     </p>
-                    {chunk.keywords.length > 0 && (
-                      <div className="mt-2.5 flex flex-wrap gap-1">
-                        {chunk.keywords.slice(0, 8).map((kw) => (
-                          <span
-                            key={kw}
-                            className="rounded bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-500 ring-1 ring-slate-200"
-                          >
-                            {kw}
-                          </span>
-                        ))}
-                      </div>
-                    )}
                   </div>
                 ))
               )}

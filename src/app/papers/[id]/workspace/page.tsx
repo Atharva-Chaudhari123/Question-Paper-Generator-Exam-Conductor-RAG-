@@ -337,7 +337,7 @@ export default function WorkspacePage({
         <div className="flex min-w-0 items-center gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h1 className="truncate text-base font-bold text-slate-900">
+              <h1 className="truncate text-base font-bold text-[#09245E]">
                 {record.title}
               </h1>
               <PaperStatusBadge status={record.status} />
@@ -345,10 +345,10 @@ export default function WorkspacePage({
             <p className="text-xs text-slate-500">
               {paper.header.subject} · {paper.header.setLabel} ·{" "}
               {paper.header.durationMinutes} mins ·{" "}
-              <span className="font-medium text-blue-700">
+              <span className="font-semibold text-[#1769F5]">
                 {paper.generationMeta?.mode === "gemini"
-                  ? `Generated via ${paper.generationMeta.model}`
-                  : "Local RAG Synthesizer"}
+                  ? `${paper.generationMeta.model}`
+                  : "Local RAG"}
               </span>
             </p>
           </div>
@@ -358,7 +358,7 @@ export default function WorkspacePage({
           <button
             type="button"
             onClick={() => setShowAnswerKey(!showAnswerKey)}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
               showAnswerKey
                 ? "border-emerald-300 bg-emerald-50 text-emerald-800"
                 : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
@@ -369,12 +369,12 @@ export default function WorkspacePage({
             ) : (
               <Eye className="h-3.5 w-3.5" />
             )}
-            {showAnswerKey ? "Hide Answer Key" : "Show Answer Key"}
+            {showAnswerKey ? "Hide Key" : "Answer Key"}
           </button>
 
           {/* Live Validation Summary Pill */}
           <div
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold ${
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold ${
               validation.blockingErrors.length > 0
                 ? "bg-rose-50 text-rose-700 ring-1 ring-rose-200"
                 : validation.warnings.length > 0
@@ -402,7 +402,7 @@ export default function WorkspacePage({
 
           <Link
             href={`/papers/${id}/review`}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-slate-800"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#09245E] px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[#1769F5]"
           >
             Review &amp; Validate
             <ArrowRight className="h-3.5 w-3.5" />
