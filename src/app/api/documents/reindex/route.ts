@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withTeacherAiContext } from "@/lib/auth-context";
+
+export const maxDuration = 60;
 import { execute } from "@/lib/db";
 import { getGeminiEmbeddingModel, hasGeminiKey } from "@/lib/gemini";
 import { ensureMissingEmbeddings } from "@/lib/rag";

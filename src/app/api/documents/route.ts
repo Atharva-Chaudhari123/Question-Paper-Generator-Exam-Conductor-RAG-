@@ -1,5 +1,7 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
+
+export const maxDuration = 60;
 import {
   apiErrorResponse,
   getCurrentTeacherId,

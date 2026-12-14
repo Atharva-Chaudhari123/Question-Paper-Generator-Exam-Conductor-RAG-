@@ -122,9 +122,27 @@ export async function embedTexts(texts: string[]): Promise<(number[] | null)[]> 
   return results;
 }
 
+export function formatGeminiError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  if (raw.includes("DEADLINE_EXCEEDED") || raw.includes("504")) {
+    return "Gemini request timed out (504 DEADLINE_EXCEEDED) while generating a large paper. Switched/fell back after model timeout — try regenerating or using fewer passages.";
+  }
+  if (raw.includes("503") || raw.includes("UNAVAILABLE")) {
+    return "Gemini model is temporarily experiencing high demand (503 UNAVAILABLE).";
+  }
+  if (raw.includes("429") || raw.includes("RESOURCE_EXHAUSTED")) {
+    return "Gemini API rate/quota limit reached (429 RESOURCE_EXHAUSTED). Wait a minute or check your Gemini quota.";
+  }
+  if (raw.includes("API_KEY_INVALID") || raw.includes("401") || raw.includes("403")) {
+    return "Invalid or unauthorized Gemini API key. Check your key in Profile & Settings.";
+  }
+  return raw.slice(0, 220);
+}
+
 export async function generateStructuredJSON<T>(
   systemPrompt: string,
-  userPrompt: string
+  userPrompt: string,
+  options?: { timeoutMs?: number }
 ): Promise<{ data: T; model: string }> {
   const client = getGeminiClient();
   if (!client) {
@@ -133,14 +151,23 @@ export async function generateStructuredJSON<T>(
 
   const primary = getGeminiModel();
   const candidates = Array.from(
-    new Set([primary, "gemini-3.5-flash-lite", "gemini-3.5-flash"])
+    new Set([
+      primary,
+      "gemini-2.5-flash",
+      "gemini-2.5-flash-lite",
+      "gemini-3.5-flash-lite",
+      "gemini-3.5-flash",
+      "gemini-2.0-flash",
+    ])
   );
+  const timeoutMs = options?.timeoutMs ?? 55000;
 
   let lastError: unknown = null;
 
   for (const model of candidates) {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
+        const isGemini25 = model.startsWith("gemini-2.5");
         const response = await client.models.generateContent({
           model,
           contents: userPrompt,
@@ -148,7 +175,8 @@ export async function generateStructuredJSON<T>(
             systemInstruction: systemPrompt,
             responseMimeType: "application/json",
             temperature: 0.35,
-            httpOptions: { timeout: 25000 },
+            ...(isGemini25 ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+            httpOptions: { timeout: timeoutMs },
           },
         });
 
@@ -168,10 +196,21 @@ export async function generateStructuredJSON<T>(
       } catch (err) {
         lastError = err;
         const msg = err instanceof Error ? err.message : String(err);
-        console.warn(`[Gemini model=${model} attempt=${attempt + 1} failed]`, msg.slice(0, 220));
+        console.warn(
+          `[Gemini model=${model} attempt=${attempt + 1} failed]`,
+          msg.slice(0, 220)
+        );
+        const isTransient =
+          msg.includes("503") ||
+          msg.includes("UNAVAILABLE") ||
+          msg.includes("504") ||
+          msg.includes("DEADLINE_EXCEEDED");
         if (attempt === 0 && (msg.includes("503") || msg.includes("UNAVAILABLE"))) {
-          await new Promise((r) => setTimeout(r, 1200));
+          await new Promise((r) => setTimeout(r, 900));
           continue;
+        }
+        if (isTransient) {
+          break;
         }
         break;
       }

@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import {
+  formatGeminiError,
   generateStructuredJSON,
   getGeminiEmbeddingModel,
   hasGeminiKey,
@@ -276,7 +277,7 @@ export async function generateQuestionPaperWithRAG(params: {
       const contextBlock = retrieved
         .map(
           (c, idx) =>
-            `[PASSAGE ${idx + 1} | DocId: ${c.documentId} | Title: "${c.documentTitle}" | Chunk: ${c.chunkIndex} | Score: ${c.score} | Unit: ${c.unitHint || "General"}]\n${c.content}`
+            `[PASSAGE ${idx + 1} | DocId: ${c.documentId} | Title: "${c.documentTitle}" | Chunk: ${c.chunkIndex} | Score: ${c.score} | Unit: ${c.unitHint || "General"}]\n${c.content.slice(0, 950)}`
         )
         .join("\n\n");
 
@@ -435,7 +436,7 @@ ${contextBlock}`;
         },
       };
     } catch (err) {
-      fallbackReason = err instanceof Error ? err.message : String(err);
+      fallbackReason = formatGeminiError(err);
       console.warn("[Gemini Generation Failed, falling back to Local RAG]", fallbackReason);
     }
   } else if (!hasGeminiKey()) {
