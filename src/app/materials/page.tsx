@@ -37,6 +37,7 @@ function formatBytes(bytes: number): string {
 
 export default function StudyMaterialsPage() {
   const [documents, setDocuments] = useState<StudyDocument[]>([]);
+  const [needsGeminiKey, setNeedsGeminiKey] = useState(false);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [uploading, setUploading] = useState(false);
@@ -83,10 +84,15 @@ export default function StudyMaterialsPage() {
 
   useEffect(() => {
     let active = true;
-    fetch("/api/documents")
-      .then((res) => res.json())
-      .then((data) => {
-        if (active) setDocuments(data.documents || []);
+    Promise.all([
+      fetch("/api/documents").then((res) => res.json()),
+      fetch("/api/profile").then((res) => res.json()),
+    ])
+      .then(([docData, profData]) => {
+        if (active) {
+          setDocuments(docData.documents || []);
+          setNeedsGeminiKey(profData.teacher?.activeAiSource === "local-fallback");
+        }
       })
       .catch(console.error)
       .finally(() => {
@@ -318,6 +324,22 @@ export default function StudyMaterialsPage() {
           </Link>
         </div>
       </div>
+
+      {needsGeminiKey && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
+          <span>
+            <strong>Gemini API key required for vector embeddings:</strong> Add your
+            Gemini API key in Profile &amp; Settings, then click{" "}
+            <em>Sync Vector Index</em> to embed your documents.
+          </span>
+          <Link
+            href="/settings"
+            className="font-semibold text-blue-700 underline hover:text-blue-800"
+          >
+            Configure API Key →
+          </Link>
+        </div>
+      )}
 
       {/* Upload / Paste Card */}
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">

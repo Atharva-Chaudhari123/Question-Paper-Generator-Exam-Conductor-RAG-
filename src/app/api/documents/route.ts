@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentTeacherId } from "@/lib/auth-context";
+import { getCurrentTeacherId, withTeacherAiContext } from "@/lib/auth-context";
 import { getDb, getUploadsDir } from "@/lib/db";
 import { detectFileType, extractTextFromBuffer } from "@/lib/parser";
 import { chunkAndEmbedText } from "@/lib/rag";
@@ -23,8 +23,9 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const teacherId = await getCurrentTeacherId();
-  const db = getDb();
+  return withTeacherAiContext(async (teacher) => {
+    const teacherId = teacher.id;
+    const db = getDb();
 
   try {
     const formData = await req.formData();
@@ -187,4 +188,5 @@ export async function POST(req: NextRequest) {
       { status: 500 }
     );
   }
+  });
 }

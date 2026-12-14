@@ -1,4 +1,6 @@
 import { getDb } from "./db";
+import { runWithGeminiKey } from "./gemini";
+import { getTeacherGeminiKey, maskApiKey } from "./repositories";
 import { seedDatabaseIfEmpty } from "./seed";
 import { TeacherProfile } from "./types";
 
@@ -28,6 +30,18 @@ export async function getCurrentTeacher(): Promise<TeacherProfile> {
     throw new Error("Default teacher profile not found.");
   }
 
+  const rawUserKey = row.gemini_api_key ? String(row.gemini_api_key).trim() : null;
+  const hasServerEnv = Boolean(
+    process.env.GEMINI_API_KEY?.trim() &&
+      process.env.GEMINI_API_KEY.trim().length > 10
+  );
+
+  const activeAiSource: TeacherProfile["activeAiSource"] = rawUserKey
+    ? "user-key"
+    : hasServerEnv
+      ? "server-env"
+      : "local-fallback";
+
   return {
     id: String(row.id),
     name: String(row.name),
@@ -37,7 +51,18 @@ export async function getCurrentTeacher(): Promise<TeacherProfile> {
     designation: String(row.designation),
     defaultInstructions: String(row.default_instructions),
     preferences: JSON.parse(String(row.preferences_json)),
+    hasCustomGeminiKey: Boolean(rawUserKey),
+    maskedGeminiKey: maskApiKey(rawUserKey),
+    activeAiSource,
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),
   };
+}
+
+export async function withTeacherAiContext<T>(
+  fn: (teacher: TeacherProfile) => Promise<T>
+): Promise<T> {
+  const teacher = await getCurrentTeacher();
+  const userKey = getTeacherGeminiKey(teacher.id);
+  return runWithGeminiKey(userKey, () => fn(teacher));
 }

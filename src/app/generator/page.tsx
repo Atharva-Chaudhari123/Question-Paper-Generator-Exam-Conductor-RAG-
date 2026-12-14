@@ -40,6 +40,7 @@ const BLOOM_LEVELS: BloomLevel[] = [
 export default function QuestionPaperGeneratorPage() {
   const router = useRouter();
   const [documents, setDocuments] = useState<StudyDocument[]>([]);
+  const [needsGeminiKey, setNeedsGeminiKey] = useState(false);
   const [loadingInit, setLoadingInit] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [genStage, setGenStage] = useState("");
@@ -133,6 +134,7 @@ export default function QuestionPaperGeneratorPage() {
           setInstitutionName(profRes.teacher.institution);
           setDepartment(profRes.teacher.department || "");
           setBloomEnabled(profRes.teacher.preferences?.includeBloomByDefault ?? true);
+          setNeedsGeminiKey(profRes.teacher.activeAiSource === "local-fallback");
         }
       })
       .catch(console.error)
@@ -321,6 +323,20 @@ export default function QuestionPaperGeneratorPage() {
           Configure examination structure, difficulty balance, Bloom&apos;s alignment,
           and RAG source documents to generate a structured draft.
         </p>
+        {needsGeminiKey && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
+            <span>
+              <strong>Gemini API key not set:</strong> Add your personal Gemini API key
+              to enable live Vector RAG &amp; Gemini question generation.
+            </span>
+            <Link
+              href="/settings"
+              className="font-semibold text-blue-700 underline hover:text-blue-800"
+            >
+              Add API Key in Profile &amp; Settings →
+            </Link>
+          </div>
+        )}
       </div>
 
       <form onSubmit={handleGenerate} className="grid grid-cols-1 gap-6 lg:grid-cols-12">

@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentTeacher } from "@/lib/auth-context";
+import { withTeacherAiContext } from "@/lib/auth-context";
 import { getDb } from "@/lib/db";
 import { generateQuestionPaperWithRAG } from "@/lib/generator";
 import { ensureMissingEmbeddings } from "@/lib/rag";
@@ -17,8 +17,8 @@ export async function POST(
   ctx: { params: Promise<{ id: string }> }
 ) {
   try {
-    const teacher = await getCurrentTeacher();
-    const { id } = await ctx.params;
+    return await withTeacherAiContext(async (teacher) => {
+      const { id } = await ctx.params;
     const source = getQuestionPaperById(teacher.id, id);
     if (!source) {
       return NextResponse.json({ error: "Question paper not found." }, { status: 404 });
@@ -137,8 +137,9 @@ export async function POST(
           : `Duplicated "${source.title}" into "${clonedTitle}"`,
     });
 
-    const created = getQuestionPaperById(teacher.id, newId);
-    return NextResponse.json({ paper: created }, { status: 201 });
+      const created = getQuestionPaperById(teacher.id, newId);
+      return NextResponse.json({ paper: created }, { status: 201 });
+    });
   } catch (error) {
     console.error("[POST /api/papers/[id]/duplicate]", error);
     return NextResponse.json(

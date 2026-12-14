@@ -28,6 +28,9 @@ export interface TeacherProfile {
     includeMarkingSchemeByDefault: boolean;
     compactPaperLayout: boolean;
   };
+  hasCustomGeminiKey?: boolean;
+  maskedGeminiKey?: string | null;
+  activeAiSource?: "user-key" | "server-env" | "local-fallback";
   createdAt: string;
   updatedAt: string;
 }

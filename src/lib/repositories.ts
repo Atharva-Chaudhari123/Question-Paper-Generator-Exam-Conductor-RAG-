@@ -307,6 +307,31 @@ export function listActivityLogs(
   }));
 }
 
+export function maskApiKey(key: string | null | undefined): string | null {
+  const trimmed = key?.trim();
+  if (!trimmed) return null;
+  if (trimmed.length <= 10) return "••••••••";
+  return `${trimmed.slice(0, 6)}••••••••${trimmed.slice(-4)}`;
+}
+
+export function getTeacherGeminiKey(teacherId: string): string | null {
+  const db = getDb();
+  const row = db
+    .prepare("SELECT gemini_api_key FROM teachers WHERE id = ?")
+    .get(teacherId) as { gemini_api_key?: string | null } | undefined;
+  return row?.gemini_api_key?.trim() || null;
+}
+
+export function setTeacherGeminiKey(
+  teacherId: string,
+  apiKey: string | null
+): void {
+  const db = getDb();
+  db.prepare(
+    "UPDATE teachers SET gemini_api_key = ?, updated_at = ? WHERE id = ?"
+  ).run(apiKey ? apiKey.trim() : null, new Date().toISOString(), teacherId);
+}
+
 export function updateTeacherProfile(
   teacherId: string,
   updates: Partial<TeacherProfile>

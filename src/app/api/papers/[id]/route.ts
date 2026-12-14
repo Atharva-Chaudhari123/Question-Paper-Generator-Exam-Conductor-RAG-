@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentTeacherId } from "@/lib/auth-context";
+import { getCurrentTeacherId, withTeacherAiContext } from "@/lib/auth-context";
 import { getDb } from "@/lib/db";
 import { hasGeminiKey } from "@/lib/gemini";
 import {
@@ -16,17 +16,19 @@ export async function GET(
   ctx: { params: Promise<{ id: string }> }
 ) {
   try {
-    const teacherId = await getCurrentTeacherId();
-    const { id } = await ctx.params;
-    const record = getQuestionPaperById(teacherId, id);
-    if (!record) {
-      return NextResponse.json({ error: "Question paper not found." }, { status: 404 });
-    }
-    const messages = listChatMessages(teacherId, id);
-    return NextResponse.json({
-      paper: record,
-      messages,
-      aiMode: hasGeminiKey() ? "gemini" : "local-rag-fallback",
+    return await withTeacherAiContext(async (teacher) => {
+      const teacherId = teacher.id;
+      const { id } = await ctx.params;
+      const record = getQuestionPaperById(teacherId, id);
+      if (!record) {
+        return NextResponse.json({ error: "Question paper not found." }, { status: 404 });
+      }
+      const messages = listChatMessages(teacherId, id);
+      return NextResponse.json({
+        paper: record,
+        messages,
+        aiMode: hasGeminiKey() ? "gemini" : "local-rag-fallback",
+      });
     });
   } catch (error) {
     console.error("[GET /api/papers/[id]]", error);

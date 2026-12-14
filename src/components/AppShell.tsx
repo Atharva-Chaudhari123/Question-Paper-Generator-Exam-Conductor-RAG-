@@ -11,7 +11,6 @@ import {
   LayoutDashboard,
   Menu,
   Settings,
-  Sparkles,
   Wand2,
   X,
 } from "lucide-react";
@@ -29,7 +28,6 @@ interface SidebarContentProps {
   teacherMeta: {
     name: string;
     institution: string;
-    aiMode: string;
   };
   onNavigate: () => void;
 }
@@ -104,23 +102,8 @@ function SidebarContent({
         </div>
       </div>
 
-      {/* Footer AI Mode & Teacher Card */}
-      <div className="space-y-3 border-t border-slate-100 p-3.5">
-        <div
-          className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium ${
-            teacherMeta.aiMode === "gemini"
-              ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-              : "bg-indigo-50 text-indigo-700 border border-indigo-200"
-          }`}
-        >
-          <Sparkles className="h-3.5 w-3.5 shrink-0" />
-          <span className="truncate">
-            {teacherMeta.aiMode === "gemini"
-              ? "Gemini RAG Active"
-              : "Local RAG Demo Mode"}
-          </span>
-        </div>
-
+      {/* Footer Teacher Card */}
+      <div className="border-t border-slate-100 p-3.5">
         <Link
           href="/settings"
           onClick={onNavigate}
@@ -154,11 +137,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [teacherMeta, setTeacherMeta] = useState<{
     name: string;
     institution: string;
-    aiMode: string;
   }>({
     name: "Dr. Ananya Sharma",
     institution: "National Institute of Technology",
-    aiMode: "local-rag-fallback",
   });
 
   useEffect(() => {
@@ -169,7 +150,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           setTeacherMeta({
             name: data.teacher.name,
             institution: data.teacher.institution,
-            aiMode: data.aiMode || "local-rag-fallback",
           });
         }
       })

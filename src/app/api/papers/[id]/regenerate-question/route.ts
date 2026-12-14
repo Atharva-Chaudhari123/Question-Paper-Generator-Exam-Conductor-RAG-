@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentTeacherId } from "@/lib/auth-context";
+import { withTeacherAiContext } from "@/lib/auth-context";
 import { regenerateSingleQuestion } from "@/lib/generator";
 import { ensureMissingEmbeddings } from "@/lib/rag";
 import {
@@ -14,8 +14,9 @@ export async function POST(
   ctx: { params: Promise<{ id: string }> }
 ) {
   try {
-    const teacherId = await getCurrentTeacherId();
-    const { id } = await ctx.params;
+    return await withTeacherAiContext(async (teacher) => {
+      const teacherId = teacher.id;
+      const { id } = await ctx.params;
     const record = getQuestionPaperById(teacherId, id);
     if (!record) {
       return NextResponse.json({ error: "Question paper not found." }, { status: 404 });
@@ -72,9 +73,10 @@ export async function POST(
       appliedSummary: `Regenerated Q${regeneratedQuestion.questionNumber}`,
     });
 
-    return NextResponse.json({
-      paper: saved,
-      regeneratedQuestion,
+      return NextResponse.json({
+        paper: saved,
+        regeneratedQuestion,
+      });
     });
   } catch (error) {
     console.error("[POST /api/papers/[id]/regenerate-question]", error);

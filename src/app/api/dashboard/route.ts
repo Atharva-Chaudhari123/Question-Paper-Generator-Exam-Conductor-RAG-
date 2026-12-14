@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCurrentTeacher } from "@/lib/auth-context";
+import { withTeacherAiContext } from "@/lib/auth-context";
 import { getGeminiEmbeddingModel, getGeminiModel, hasGeminiKey } from "@/lib/gemini";
 import {
   listActivityLogs,
@@ -9,31 +9,32 @@ import {
 
 export async function GET() {
   try {
-    const teacher = await getCurrentTeacher();
-    const documents = listDocuments(teacher.id);
-    const papers = listQuestionPapers(teacher.id);
-    const activities = listActivityLogs(teacher.id, 8);
+    return await withTeacherAiContext(async (teacher) => {
+      const documents = listDocuments(teacher.id);
+      const papers = listQuestionPapers(teacher.id);
+      const activities = listActivityLogs(teacher.id, 8);
 
-    const approvedCount = papers.filter((p) => p.status === "Approved").length;
-    const processedDocs = documents.filter((d) => d.status === "Processed").length;
-    const totalChunks = documents.reduce((s, d) => s + (d.chunkCount || 0), 0);
+      const approvedCount = papers.filter((p) => p.status === "Approved").length;
+      const processedDocs = documents.filter((d) => d.status === "Processed").length;
+      const totalChunks = documents.reduce((s, d) => s + (d.chunkCount || 0), 0);
 
-    return NextResponse.json({
-      teacher,
-      aiMode: hasGeminiKey() ? "gemini" : "local-rag-fallback",
-      geminiModel: getGeminiModel(),
-      embeddingModel: getGeminiEmbeddingModel(),
-      stats: {
-        totalPapers: papers.length,
-        approvedPapers: approvedCount,
-        underReviewPapers: papers.filter((p) => p.status === "Under Review").length,
-        totalDocuments: documents.length,
-        processedDocuments: processedDocs,
-        totalChunks,
-      },
-      recentPapers: papers.slice(0, 4),
-      recentDocuments: documents.slice(0, 4),
-      activities,
+      return NextResponse.json({
+        teacher,
+        aiMode: hasGeminiKey() ? "gemini" : "local-rag-fallback",
+        geminiModel: getGeminiModel(),
+        embeddingModel: getGeminiEmbeddingModel(),
+        stats: {
+          totalPapers: papers.length,
+          approvedPapers: approvedCount,
+          underReviewPapers: papers.filter((p) => p.status === "Under Review").length,
+          totalDocuments: documents.length,
+          processedDocuments: processedDocs,
+          totalChunks,
+        },
+        recentPapers: papers.slice(0, 4),
+        recentDocuments: documents.slice(0, 4),
+        activities,
+      });
     });
   } catch (error) {
     console.error("[GET /api/dashboard]", error);

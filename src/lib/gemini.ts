@@ -1,11 +1,27 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { GoogleGenAI } from "@google/genai";
 
-let cachedClient: GoogleGenAI | null = null;
-let cachedKey: string | null = null;
+const geminiKeyContext = new AsyncLocalStorage<string | undefined>();
+const clientCache = new Map<string, GoogleGenAI>();
+
+export function runWithGeminiKey<T>(
+  apiKey: string | null | undefined,
+  fn: () => Promise<T>
+): Promise<T> {
+  const cleaned = apiKey?.trim() || undefined;
+  return geminiKeyContext.run(cleaned, fn);
+}
+
+export function getActiveGeminiKey(): string | undefined {
+  const contextKey = geminiKeyContext.getStore()?.trim();
+  if (contextKey && contextKey.length > 10) return contextKey;
+  const envKey = process.env.GEMINI_API_KEY?.trim();
+  if (envKey && envKey.length > 10) return envKey;
+  return undefined;
+}
 
 export function hasGeminiKey(): boolean {
-  const key = process.env.GEMINI_API_KEY?.trim();
-  return Boolean(key && key.length > 10);
+  return Boolean(getActiveGeminiKey());
 }
 
 export function getGeminiModel(): string {
@@ -16,14 +32,45 @@ export function getGeminiEmbeddingModel(): string {
   return process.env.GEMINI_EMBEDDING_MODEL?.trim() || "gemini-embedding-001";
 }
 
-export function getGeminiClient(): GoogleGenAI | null {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
+export function getGeminiClient(explicitKey?: string): GoogleGenAI | null {
+  const apiKey = explicitKey?.trim() || getActiveGeminiKey();
   if (!apiKey) return null;
-  if (!cachedClient || cachedKey !== apiKey) {
-    cachedClient = new GoogleGenAI({ apiKey });
-    cachedKey = apiKey;
+  let client = clientCache.get(apiKey);
+  if (!client) {
+    client = new GoogleGenAI({ apiKey });
+    if (clientCache.size > 20) {
+      clientCache.clear();
+    }
+    clientCache.set(apiKey, client);
   }
-  return cachedClient;
+  return client;
+}
+
+export async function verifyGeminiApiKey(
+  apiKey: string
+): Promise<{ valid: boolean; error?: string }> {
+  const trimmed = apiKey.trim();
+  if (!trimmed || trimmed.length < 20) {
+    return { valid: false, error: "API key looks too short." };
+  }
+  try {
+    const client = new GoogleGenAI({ apiKey: trimmed });
+    const res = await client.models.embedContent({
+      model: getGeminiEmbeddingModel(),
+      contents: "verification check",
+    });
+    const values = res.embeddings?.[0]?.values;
+    if (!Array.isArray(values) || values.length === 0) {
+      return { valid: false, error: "Key responded but did not return embeddings." };
+    }
+    return { valid: true };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg.includes("API_KEY_INVALID") || msg.includes("400") || msg.includes("403")) {
+      return { valid: false, error: "Invalid or unauthorized Gemini API key." };
+    }
+    return { valid: false, error: `Key verification failed: ${msg.slice(0, 140)}` };
+  }
 }
 
 export async function embedTexts(texts: string[]): Promise<(number[] | null)[]> {

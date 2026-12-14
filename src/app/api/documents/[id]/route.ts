@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentTeacherId } from "@/lib/auth-context";
+import { getCurrentTeacherId, withTeacherAiContext } from "@/lib/auth-context";
 import { getDb, getUploadsDir } from "@/lib/db";
 import { detectFileType, extractTextFromBuffer } from "@/lib/parser";
 import { chunkAndEmbedText } from "@/lib/rag";
@@ -46,8 +46,9 @@ export async function PUT(
   ctx: { params: Promise<{ id: string }> }
 ) {
   try {
-    const teacherId = await getCurrentTeacherId();
-    const { id } = await ctx.params;
+    return await withTeacherAiContext(async (teacher) => {
+      const teacherId = teacher.id;
+      const { id } = await ctx.params;
     const existing = getDocumentById(teacherId, id);
     if (!existing) {
       return NextResponse.json({ error: "Document not found." }, { status: 404 });
@@ -140,8 +141,9 @@ export async function PUT(
       `).run(title, subject, academicLevel, new Date().toISOString(), id, teacherId);
     }
 
-    const updated = getDocumentById(teacherId, id);
-    return NextResponse.json({ document: updated });
+      const updated = getDocumentById(teacherId, id);
+      return NextResponse.json({ document: updated });
+    });
   } catch (error) {
     console.error("[PUT /api/documents/[id]]", error);
     return NextResponse.json(

@@ -32,6 +32,7 @@ function initSchema(db: Database.Database) {
       designation TEXT NOT NULL,
       default_instructions TEXT NOT NULL,
       preferences_json TEXT NOT NULL,
+      gemini_api_key TEXT,
       password_hash TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
@@ -116,6 +117,12 @@ function initSchema(db: Database.Database) {
     CREATE INDEX IF NOT EXISTS idx_chat_paper ON chat_messages(paper_id);
     CREATE INDEX IF NOT EXISTS idx_activity_teacher ON activity_logs(teacher_id);
   `);
+
+  // Safe incremental column migrations for existing local SQLite databases
+  const cols = db.prepare("PRAGMA table_info(teachers)").all() as Array<{ name: string }>;
+  if (!cols.some((c) => c.name === "gemini_api_key")) {
+    db.exec("ALTER TABLE teachers ADD COLUMN gemini_api_key TEXT");
+  }
 }
 
 export function getDb(): Database.Database {

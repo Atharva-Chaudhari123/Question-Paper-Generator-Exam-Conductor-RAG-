@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentTeacher } from "@/lib/auth-context";
+import { getCurrentTeacher, withTeacherAiContext } from "@/lib/auth-context";
 import { getDb } from "@/lib/db";
 import { generateQuestionPaperWithRAG } from "@/lib/generator";
 import { ensureMissingEmbeddings } from "@/lib/rag";
@@ -47,8 +47,8 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const teacher = await getCurrentTeacher();
-    const config = (await req.json()) as QuestionPaperConfig;
+    return await withTeacherAiContext(async (teacher) => {
+      const config = (await req.json()) as QuestionPaperConfig;
 
     if (!config.subject || !config.examName || !config.sectionBlueprints?.length) {
       return NextResponse.json(
@@ -129,8 +129,9 @@ export async function POST(req: NextRequest) {
       summary: `Generated "${config.title || config.examName}" (${config.totalMarks} marks)`,
     });
 
-    const created = getQuestionPaperById(teacher.id, paperId);
-    return NextResponse.json({ paper: created }, { status: 201 });
+      const created = getQuestionPaperById(teacher.id, paperId);
+      return NextResponse.json({ paper: created }, { status: 201 });
+    });
   } catch (error) {
     console.error("[POST /api/papers]", error);
     return NextResponse.json(
