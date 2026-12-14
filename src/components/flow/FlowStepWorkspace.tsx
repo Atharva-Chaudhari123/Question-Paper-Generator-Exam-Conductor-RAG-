@@ -43,6 +43,44 @@ function renumberSections(sections: QuestionPaperContent["sections"]) {
   }));
 }
 
+function findChangedQuestionIds(
+  prevPaper: QuestionPaperContent,
+  nextPaper: QuestionPaperContent
+): string[] {
+  const prevById = new Map<string, QuestionItem>();
+  const prevByNum = new Map<number, QuestionItem>();
+  for (const sec of prevPaper.sections) {
+    for (const q of sec.questions) {
+      prevById.set(q.id, q);
+      prevByNum.set(q.questionNumber, q);
+    }
+  }
+
+  const changed: string[] = [];
+  for (const sec of nextPaper.sections) {
+    for (const q of sec.questions) {
+      const old = prevById.get(q.id) || prevByNum.get(q.questionNumber);
+      if (!old) {
+        changed.push(q.id);
+        continue;
+      }
+      const isModified =
+        old.text !== q.text ||
+        old.marks !== q.marks ||
+        old.difficulty !== q.difficulty ||
+        old.bloomLevel !== q.bloomLevel ||
+        old.unitOrTopic !== q.unitOrTopic ||
+        old.correctAnswer !== q.correctAnswer ||
+        old.markingGuidance !== q.markingGuidance ||
+        JSON.stringify(old.options || []) !== JSON.stringify(q.options || []);
+      if (isModified) {
+        changed.push(q.id);
+      }
+    }
+  }
+  return changed;
+}
+
 const BLOOM_OPTIONS: BloomLevel[] = [
   "Remember",
   "Understand",
@@ -74,8 +112,31 @@ export function FlowStepWorkspace({
   const [regeneratingId, setRegeneratingId] = useState<string | null>(null);
   const [regenPromptTarget, setRegenPromptTarget] = useState<string | null>(null);
   const [regenInstruction, setRegenInstruction] = useState("");
+  const [highlightedIds, setHighlightedIds] = useState<string[]>([]);
 
   const chatEndRef = useRef<HTMLDivElement>(null);
+  const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const highlightQuestions = (ids: string[]) => {
+    if (ids.length === 0) return;
+    setHighlightedIds(ids);
+    if (highlightTimerRef.current) {
+      clearTimeout(highlightTimerRef.current);
+    }
+    requestAnimationFrame(() => {
+      const el = document.getElementById(`flow-q-${ids[0]}`);
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+    highlightTimerRef.current = setTimeout(() => {
+      setHighlightedIds([]);
+    }, 15000);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -118,6 +179,7 @@ export function FlowStepWorkspace({
     if (!text || chatSending) return;
     setChatSending(true);
     if (!promptText) setChatInput("");
+    const previousPaper = paperRecord.paper;
 
     try {
       const res = await fetch(`/api/papers/${paperRecord.id}/chat`, {
@@ -126,7 +188,14 @@ export function FlowStepWorkspace({
         body: JSON.stringify({ message: text }),
       });
       const data = await res.json();
-      if (data.paper) onPaperUpdated(data.paper);
+      if (data.paper) {
+        onPaperUpdated(data.paper);
+        const changedIds = findChangedQuestionIds(
+          previousPaper,
+          data.paper.paper
+        );
+        highlightQuestions(changedIds);
+      }
       if (data.userMessage && data.assistantMessage) {
         setMessages((prev) => [...prev, data.userMessage, data.assistantMessage]);
       }
@@ -139,6 +208,7 @@ export function FlowStepWorkspace({
     setRegeneratingId(questionId);
     setRegenPromptTarget(null);
     setRegenInstruction("");
+    const previousPaper = paperRecord.paper;
     try {
       const res = await fetch(`/api/papers/${paperRecord.id}/regenerate-question`, {
         method: "POST",
@@ -146,7 +216,14 @@ export function FlowStepWorkspace({
         body: JSON.stringify({ questionId, instruction }),
       });
       const data = await res.json();
-      if (data.paper) onPaperUpdated(data.paper);
+      if (data.paper) {
+        onPaperUpdated(data.paper);
+        const changedIds = findChangedQuestionIds(
+          previousPaper,
+          data.paper.paper
+        );
+        highlightQuestions(changedIds.length > 0 ? changedIds : [questionId]);
+      }
       const refreshed = await fetch(`/api/papers/${paperRecord.id}`).then((r) =>
         r.ok ? r.json() : null
       );
@@ -163,18 +240,20 @@ export function FlowStepWorkspace({
 
   const saveEdit = async () => {
     if (!editDraft) return;
+    const editedId = editDraft.id;
     const nextPaper: QuestionPaperContent = {
       ...paperRecord.paper,
       sections: paperRecord.paper.sections.map((sec) => ({
         ...sec,
         questions: sec.questions.map((q) =>
-          q.id === editDraft.id ? { ...editDraft, needsReview: false } : q
+          q.id === editedId ? { ...editDraft, needsReview: false } : q
         ),
       })),
     };
     setEditingQuestionId(null);
     setEditDraft(null);
     await persistPaper(nextPaper);
+    highlightQuestions([editedId]);
   };
 
   const moveQuestion = async (
@@ -486,10 +565,17 @@ export function FlowStepWorkspace({
                   </button>
                 </div>
 
-                {sec.questions.map((q, qIdx) => (
+                {sec.questions.map((q, qIdx) => {
+                  const isHighlighted = highlightedIds.includes(q.id);
+                  return (
                   <div
+                    id={`flow-q-${q.id}`}
                     key={q.id}
-                    className="rounded-xl border border-slate-200 p-4 transition hover:border-blue-200"
+                    className={`rounded-xl border p-4 transition-all duration-300 ${
+                      isHighlighted
+                        ? "border-[#1769F5] bg-blue-50/75 ring-2 ring-[#1769F5]/50 shadow-sm"
+                        : "border-slate-200 hover:border-blue-200"
+                    }`}
                   >
                     {editingQuestionId === q.id && editDraft ? (
                       <div className="space-y-3">
@@ -569,6 +655,24 @@ export function FlowStepWorkspace({
                       </div>
                     ) : (
                       <>
+                        {isHighlighted && (
+                          <div className="mb-2 flex items-center justify-between">
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[#1769F5] px-2.5 py-0.5 text-[10px] font-bold text-white shadow-2xs">
+                              <Sparkles className="h-2.5 w-2.5" /> Updated
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setHighlightedIds((prev) =>
+                                  prev.filter((hid) => hid !== q.id)
+                                )
+                              }
+                              className="text-[10px] font-medium text-[#1769F5] hover:underline"
+                            >
+                              Dismiss highlight
+                            </button>
+                          </div>
+                        )}
                         <div className="flex items-start justify-between gap-3">
                           <p className="text-xs font-medium leading-relaxed text-slate-900">
                             <span className="mr-1.5 font-bold text-[#09245E]">
@@ -705,7 +809,8 @@ export function FlowStepWorkspace({
                       </>
                     )}
                   </div>
-                ))}
+                  );
+                })}
               </div>
             ))}
           </div>

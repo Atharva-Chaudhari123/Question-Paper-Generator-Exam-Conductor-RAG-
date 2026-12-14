@@ -387,7 +387,11 @@ export function FlowStepBlueprint({
   }
 
   return (
-    <div className="mx-auto w-full max-w-2xl animate-in fade-in duration-300">
+    <div
+      className={`mx-auto w-full transition-all duration-300 animate-in fade-in ${
+        microStep === 2 ? "max-w-3xl" : "max-w-2xl"
+      }`}
+    >
       {/* Header + Mini Blueprint Progress */}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
         <div>
@@ -606,75 +610,94 @@ export function FlowStepBlueprint({
               </span>
             </div>
 
-            <div className="max-h-[38vh] space-y-2.5 overflow-y-auto pr-1">
+            <div className="max-h-[42vh] space-y-3 overflow-y-auto pr-1">
               {sections.map((sec, idx) => (
                 <div
                   key={sec.id}
-                  className="grid grid-cols-12 items-center gap-2 rounded-xl border border-white/15 bg-[#04102b]/75 p-3"
+                  className="space-y-2.5 rounded-xl border border-white/15 bg-[#04102b]/75 p-3.5"
                 >
-                  <input
-                    type="text"
-                    value={sec.title}
-                    onChange={(e) => updateSection(idx, { title: e.target.value })}
-                    className="col-span-12 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-white sm:col-span-5"
-                  />
-                  <select
-                    value={sec.questionType}
-                    onChange={(e) =>
-                      updateSection(idx, {
-                        questionType: e.target.value as QuestionType,
-                      })
-                    }
-                    className="col-span-5 rounded-lg border border-white/15 bg-[#09245E] px-2 py-1.5 text-xs text-white sm:col-span-3"
-                  >
-                    {QUESTION_TYPES.map((qt) => (
-                      <option key={qt} value={qt}>
-                        {qt}
-                      </option>
-                    ))}
-                  </select>
-                  <div className="col-span-3 flex items-center gap-1 sm:col-span-2">
+                  <div className="flex items-center gap-2">
                     <input
-                      type="number"
-                      min={1}
-                      max={30}
-                      value={sec.questionCount}
-                      onChange={(e) =>
-                        updateSection(idx, {
-                          questionCount: Math.max(1, Number(e.target.value) || 1),
-                        })
-                      }
-                      className="w-full rounded-lg border border-white/15 bg-white/5 px-2 py-1.5 text-center text-xs text-white"
-                      title="Questions count"
+                      type="text"
+                      value={sec.title}
+                      onChange={(e) => updateSection(idx, { title: e.target.value })}
+                      placeholder="Section title"
+                      className="min-w-0 flex-1 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-white focus:border-[#1769F5] focus:outline-none"
                     />
-                    <span className="text-[10px] text-blue-200/70">Q</span>
-                  </div>
-                  <div className="col-span-3 flex items-center gap-1 sm:col-span-1">
-                    <input
-                      type="number"
-                      min={1}
-                      max={50}
-                      value={sec.marksPerQuestion}
-                      onChange={(e) =>
-                        updateSection(idx, {
-                          marksPerQuestion: Math.max(1, Number(e.target.value) || 1),
-                        })
+                    <span className="shrink-0 rounded-md bg-[#1769F5]/20 px-2 py-1 text-[11px] font-bold text-blue-200">
+                      = {sec.questionCount * sec.marksPerQuestion}m
+                    </span>
+                    <button
+                      type="button"
+                      disabled={sections.length <= 1}
+                      onClick={() =>
+                        setSections((prev) => prev.filter((_, i) => i !== idx))
                       }
-                      className="w-full rounded-lg border border-white/15 bg-white/5 px-1.5 py-1.5 text-center text-xs text-white"
-                      title="Marks each"
-                    />
-                    <span className="text-[10px] text-blue-200/70">m</span>
+                      className="shrink-0 rounded-lg p-1.5 text-rose-300 hover:bg-rose-500/15 hover:text-rose-200 disabled:opacity-30"
+                      title="Remove section"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    disabled={sections.length <= 1}
-                    onClick={() =>
-                      setSections((prev) => prev.filter((_, i) => i !== idx))
-                    }
-                    className="col-span-1 flex justify-end text-rose-300 hover:text-rose-200 disabled:opacity-30"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="min-w-[140px] flex-1">
+                      <label className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-blue-200/70">
+                        Type
+                      </label>
+                      <select
+                        value={sec.questionType}
+                        onChange={(e) =>
+                          updateSection(idx, {
+                            questionType: e.target.value as QuestionType,
+                          })
+                        }
+                        className="w-full rounded-lg border border-white/15 bg-[#09245E] px-2.5 py-1.5 text-xs text-white focus:border-[#1769F5] focus:outline-none"
+                      >
+                        {QUESTION_TYPES.map((qt) => (
+                          <option key={qt} value={qt}>
+                            {qt}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="w-28">
+                      <label className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-blue-200/70">
+                        Questions
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={30}
+                        value={sec.questionCount}
+                        onChange={(e) =>
+                          updateSection(idx, {
+                            questionCount: Math.max(1, Number(e.target.value) || 1),
+                          })
+                        }
+                        className="w-full rounded-lg border border-white/15 bg-white/10 px-2.5 py-1.5 text-center text-xs font-bold text-white focus:border-[#1769F5] focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="w-28">
+                      <label className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-blue-200/70">
+                        Marks Each
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={50}
+                        value={sec.marksPerQuestion}
+                        onChange={(e) =>
+                          updateSection(idx, {
+                            marksPerQuestion: Math.max(1, Number(e.target.value) || 1),
+                          })
+                        }
+                        className="w-full rounded-lg border border-white/15 bg-white/10 px-2.5 py-1.5 text-center text-xs font-bold text-white focus:border-[#1769F5] focus:outline-none"
+                      />
+                    </div>
+                  </div>
                 </div>
               ))}
             </div>
