@@ -2,12 +2,22 @@
 
 :root {
   --background: #f8fafc;
-  --foreground: #0f172a;
+  --foreground: #09245e;
+  --brand-navy: #09245e;
+  --brand-blue: #1769f5;
+  --brand-white: #ffffff;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-brand-navy: #09245e;
+  --color-brand-blue: #1769f5;
+  --color-blue-600: #1769f5;
+  --color-blue-700: #1256ce;
+  --color-blue-800: #0e42a3;
+  --color-blue-900: #0b317c;
+  --color-blue-950: #09245e;
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
 }

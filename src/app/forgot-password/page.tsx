@@ -1,13 +1,13 @@
 "use client";
 
 import { Suspense, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertCircle,
   ArrowLeft,
   CheckCircle2,
-  GraduationCap,
   KeyRound,
   Lock,
   Mail,
@@ -105,10 +105,15 @@ function ForgotPasswordForm() {
     <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10">
       <div className="w-full max-w-md space-y-6">
         <div className="text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-600 text-white shadow-sm">
-            <GraduationCap className="h-6 w-6" />
-          </div>
-          <h1 className="mt-4 text-2xl font-bold tracking-tight text-slate-900">
+          <Image
+            src="/logo-transparent.png"
+            alt="PaperCraft AI"
+            width={180}
+            height={120}
+            priority
+            className="mx-auto h-20 w-auto object-contain"
+          />
+          <h1 className="mt-3 text-2xl font-bold tracking-tight text-[#09245E]">
             Reset Your Password
           </h1>
           <p className="mt-1.5 text-sm text-slate-600">

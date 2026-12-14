@@ -1,13 +1,13 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   BookOpen,
   FileCheck2,
   Files,
-  GraduationCap,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -53,18 +53,20 @@ function SidebarContent({
     <div className="flex h-full flex-col justify-between bg-white border-r border-slate-200">
       <div>
         {/* Brand */}
-        <div className="flex items-center gap-3 border-b border-slate-100 px-5 py-4">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm">
-            <GraduationCap className="h-5 w-5" />
-          </div>
-          <div className="min-w-0">
-            <p className="truncate text-sm font-bold tracking-tight text-slate-900">
-              PaperCraft AI
-            </p>
-            <p className="truncate text-[11px] font-medium text-slate-500">
-              Syllabus RAG Exam Suite
-            </p>
-          </div>
+        <div className="flex flex-col items-center justify-center border-b border-slate-100 bg-white px-5 py-4">
+          <Link href="/" onClick={onNavigate} className="block">
+            <Image
+              src="/logo-transparent.png"
+              alt="PaperCraft AI"
+              width={150}
+              height={100}
+              priority
+              className="h-14 w-auto object-contain"
+            />
+          </Link>
+          <p className="mt-1 text-[11px] font-semibold tracking-wide text-[#09245E]/70">
+            Syllabus RAG Exam Suite
+          </p>
         </div>
 
         {/* Navigation */}
@@ -79,13 +81,13 @@ function SidebarContent({
                 onClick={onNavigate}
                 className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
                   active
-                    ? "bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-600/15"
-                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                    ? "bg-[#1769F5]/10 text-[#09245E] font-semibold ring-1 ring-inset ring-[#1769F5]/25"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-[#09245E]"
                 }`}
               >
                 <Icon
                   className={`h-4 w-4 shrink-0 ${
-                    active ? "text-blue-600" : "text-slate-400"
+                    active ? "text-[#1769F5]" : "text-slate-400"
                   }`}
                 />
                 <span className="truncate">{item.label}</span>
@@ -116,7 +118,7 @@ function SidebarContent({
           onClick={onNavigate}
           className="flex items-center gap-2.5 rounded-lg p-2 transition-colors hover:bg-slate-100"
         >
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-semibold text-white">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#09245E] text-xs font-semibold text-white">
             {teacherMeta.name
               .split(" ")
               .filter((p) => !p.endsWith("."))
@@ -252,15 +254,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Main Content */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Mobile Top Bar */}
-        <header className="sticky top-0 z-20 flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3 lg:hidden">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-white">
-              <GraduationCap className="h-4 w-4" />
-            </div>
-            <span className="text-sm font-bold text-slate-900">
-              AI Question Paper Generator
-            </span>
-          </div>
+        <header className="sticky top-0 z-20 flex items-center justify-between border-b border-slate-200 bg-white px-4 py-2.5 lg:hidden">
+          <Link href="/" className="flex items-center gap-2">
+            <Image
+              src="/logo-transparent.png"
+              alt="PaperCraft AI"
+              width={108}
+              height={72}
+              className="h-9 w-auto object-contain"
+            />
+          </Link>
           <button
             type="button"
             onClick={() => setMobileOpen(true)}

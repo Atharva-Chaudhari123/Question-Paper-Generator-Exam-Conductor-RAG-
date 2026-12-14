@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -8,7 +9,6 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
-  GraduationCap,
   Lock,
   Mail,
 } from "lucide-react";
@@ -61,11 +61,16 @@ function LoginForm() {
       <div className="w-full max-w-md space-y-6">
         {/* Brand */}
         <div className="text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-600 text-white shadow-sm">
-            <GraduationCap className="h-6 w-6" />
-          </div>
-          <h1 className="mt-4 text-2xl font-bold tracking-tight text-slate-900">
-            Sign in to PaperCraft AI
+          <Image
+            src="/logo-transparent.png"
+            alt="PaperCraft AI"
+            width={180}
+            height={120}
+            priority
+            className="mx-auto h-20 w-auto object-contain"
+          />
+          <h1 className="mt-3 text-2xl font-bold tracking-tight text-[#09245E]">
+            Sign in to your workspace
           </h1>
           <p className="mt-1.5 text-sm text-slate-600">
             Access your private syllabus library, AI question papers, and Gemini
