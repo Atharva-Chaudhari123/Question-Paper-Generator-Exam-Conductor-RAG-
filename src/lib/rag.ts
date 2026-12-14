@@ -1,5 +1,6 @@
+import { getDb } from "./db";
 import { embedTexts, hasGeminiKey } from "./gemini";
-import { DocumentChunk, RetrievedChunk } from "./types";
+import { DocumentChunk, QuestionPaperConfig, RetrievedChunk } from "./types";
 
 const STOPWORDS = new Set([
   "the", "and", "for", "that", "this", "with", "from", "are", "was", "were",
@@ -9,15 +10,18 @@ const STOPWORDS = new Set([
   "more", "most", "some", "many", "very", "used", "using", "based", "between",
 ]);
 
-export function extractKeywords(text: string, limit = 16): string[] {
-  const counts = new Map<string, number>();
-  const words = text
+function tokenize(text: string): string[] {
+  return text
     .toLowerCase()
     .replace(/[^a-z0-9\s-]/g, " ")
     .split(/\s+/)
-    .filter((w) => w.length >= 3 && !STOPWORDS.has(w));
+    .filter((w) => w.length >= 2 && !STOPWORDS.has(w));
+}
 
-  for (const w of words) {
+export function extractKeywords(text: string, limit = 16): string[] {
+  const counts = new Map<string, number>();
+  for (const w of tokenize(text)) {
+    if (w.length < 3) continue;
     counts.set(w, (counts.get(w) || 0) + 1);
   }
 
@@ -77,11 +81,11 @@ export async function chunkAndEmbedText(
       if (current) {
         rawChunks.push(current);
         const tail = current.slice(-overlap);
-        current = activeUnitHeader && !para.includes(activeUnitHeader)
-          ? `${activeUnitHeader}\n${tail}\n\n${para}`
-          : `${tail}\n\n${para}`;
+        current =
+          activeUnitHeader && !para.includes(activeUnitHeader)
+            ? `${activeUnitHeader}\n${tail}\n\n${para}`
+            : `${tail}\n\n${para}`;
       } else {
-        // Paragraph longer than chunkSize: slice cleanly on sentence/word boundaries
         let start = 0;
         while (start < para.length) {
           const end = Math.min(start + chunkSize, para.length);
@@ -119,6 +123,74 @@ export async function chunkAndEmbedText(
   });
 }
 
+/**
+ * Ensures any processed chunks in SQLite missing Gemini embeddings get embedded
+ * when GEMINI_API_KEY is available (including seeded docs or offline-uploaded docs).
+ */
+export async function ensureMissingEmbeddings(
+  teacherId: string,
+  documentIds?: string[]
+): Promise<{ embeddedNow: number; totalChunks: number }> {
+  if (!hasGeminiKey()) {
+    return { embeddedNow: 0, totalChunks: 0 };
+  }
+
+  const db = getDb();
+  let rows: Array<{ id: string; content: string }>;
+  let totalCountRow: { total: number };
+
+  if (documentIds && documentIds.length > 0) {
+    const placeholders = documentIds.map(() => "?").join(", ");
+    rows = db
+      .prepare(
+        `SELECT id, content FROM document_chunks
+         WHERE teacher_id = ? AND document_id IN (${placeholders}) AND embedding_json IS NULL`
+      )
+      .all(teacherId, ...documentIds) as Array<{ id: string; content: string }>;
+    totalCountRow = db
+      .prepare(
+        `SELECT COUNT(*) as total FROM document_chunks
+         WHERE teacher_id = ? AND document_id IN (${placeholders})`
+      )
+      .get(teacherId, ...documentIds) as { total: number };
+  } else {
+    rows = db
+      .prepare(
+        `SELECT id, content FROM document_chunks
+         WHERE teacher_id = ? AND embedding_json IS NULL`
+      )
+      .all(teacherId) as Array<{ id: string; content: string }>;
+    totalCountRow = db
+      .prepare(
+        `SELECT COUNT(*) as total FROM document_chunks WHERE teacher_id = ?`
+      )
+      .get(teacherId) as { total: number };
+  }
+
+  if (rows.length === 0) {
+    return { embeddedNow: 0, totalChunks: totalCountRow.total };
+  }
+
+  const vectors = await embedTexts(rows.map((r) => r.content));
+  const updateStmt = db.prepare(
+    `UPDATE document_chunks SET embedding_json = ? WHERE id = ?`
+  );
+
+  let embeddedNow = 0;
+  const tx = db.transaction(() => {
+    rows.forEach((row, idx) => {
+      const vec = vectors[idx];
+      if (vec && vec.length > 0) {
+        updateStmt.run(JSON.stringify(vec), row.id);
+        embeddedNow++;
+      }
+    });
+  });
+  tx();
+
+  return { embeddedNow, totalChunks: totalCountRow.total };
+}
+
 export function cosineSimilarity(a: number[], b: number[]): number {
   if (a.length !== b.length || a.length === 0) return 0;
   let dot = 0;
@@ -133,43 +205,118 @@ export function cosineSimilarity(a: number[], b: number[]): number {
   return denom === 0 ? 0 : dot / denom;
 }
 
-export function keywordOverlapScore(query: string, chunk: DocumentChunk): number {
-  const qTerms = extractKeywords(query, 24);
-  if (qTerms.length === 0) return 0.2;
-  const contentLower = chunk.content.toLowerCase();
-  const unitLower = (chunk.unitHint || "").toLowerCase();
-  const chunkKeywords = new Set(chunk.keywords);
-
-  let hits = 0;
-  for (const term of qTerms) {
-    if (chunkKeywords.has(term)) hits += 1.2;
-    else if (unitLower.includes(term)) hits += 1.4;
-    else if (contentLower.includes(term)) hits += 0.8;
+/**
+ * Computes normalized BM25 scores (0..1) over the chunk corpus.
+ */
+function computeBM25Scores(
+  query: string,
+  chunks: Array<DocumentChunk & { documentTitle: string }>
+): number[] {
+  const qTerms = Array.from(new Set(tokenize(query)));
+  if (qTerms.length === 0 || chunks.length === 0) {
+    return chunks.map(() => 0.15);
   }
 
-  return Math.min(1, hits / Math.max(3, qTerms.length * 0.9));
+  const docTokens = chunks.map((c) => tokenize(`${c.unitHint || ""} ${c.content}`));
+  const avgLen =
+    docTokens.reduce((sum, t) => sum + t.length, 0) / Math.max(1, docTokens.length);
+  const k1 = 1.5;
+  const b = 0.75;
+  const N = chunks.length;
+
+  const df = new Map<string, number>();
+  for (const term of qTerms) {
+    let count = 0;
+    for (const tokens of docTokens) {
+      if (tokens.includes(term)) count++;
+    }
+    df.set(term, count);
+  }
+
+  const rawScores = docTokens.map((tokens) => {
+    const tfMap = new Map<string, number>();
+    for (const t of tokens) tfMap.set(t, (tfMap.get(t) || 0) + 1);
+    const dl = tokens.length || 1;
+    let score = 0;
+
+    for (const term of qTerms) {
+      const tf = tfMap.get(term) || 0;
+      if (tf === 0) continue;
+      const n = df.get(term) || 0;
+      const idf = Math.log(1 + (N - n + 0.5) / (n + 0.5));
+      const num = tf * (k1 + 1);
+      const den = tf + k1 * (1 - b + (b * dl) / avgLen);
+      score += idf * (num / den);
+    }
+    return score;
+  });
+
+  const maxScore = Math.max(...rawScores, 0.0001);
+  return rawScores.map((s) => Number((s / maxScore).toFixed(4)));
 }
 
 export async function rankChunksForQuery(
   query: string,
   chunks: Array<DocumentChunk & { documentTitle: string }>,
-  topK = 10
+  topK = 10,
+  precomputedQueryEmbedding?: number[] | null
 ): Promise<RetrievedChunk[]> {
   if (chunks.length === 0) return [];
 
-  let queryEmbedding: number[] | null = null;
-  if (hasGeminiKey() && chunks.some((c) => c.embedding && c.embedding.length > 0)) {
+  let queryEmbedding: number[] | null = precomputedQueryEmbedding ?? null;
+  if (
+    !queryEmbedding &&
+    hasGeminiKey() &&
+    chunks.some((c) => c.embedding && c.embedding.length > 0)
+  ) {
     const [emb] = await embedTexts([query]);
     queryEmbedding = emb ?? null;
   }
 
-  const scored: RetrievedChunk[] = chunks.map((chunk) => {
-    const kwScore = keywordOverlapScore(query, chunk);
-    let score = kwScore;
+  const bm25Scores = computeBM25Scores(query, chunks);
+  const vecScores = chunks.map((chunk) => {
+    if (
+      queryEmbedding &&
+      chunk.embedding &&
+      chunk.embedding.length === queryEmbedding.length
+    ) {
+      return Number(Math.max(0, cosineSimilarity(queryEmbedding, chunk.embedding)).toFixed(4));
+    }
+    return 0;
+  });
 
-    if (queryEmbedding && chunk.embedding && chunk.embedding.length === queryEmbedding.length) {
-      const vecScore = Math.max(0, cosineSimilarity(queryEmbedding, chunk.embedding));
-      score = 0.72 * vecScore + 0.28 * kwScore;
+  const hasVectors = Boolean(queryEmbedding && vecScores.some((v) => v > 0));
+
+  // Reciprocal Rank Fusion (RRF) ranks
+  const vecOrder = chunks
+    .map((_, i) => ({ i, s: vecScores[i] }))
+    .sort((a, b) => b.s - a.s);
+  const bm25Order = chunks
+    .map((_, i) => ({ i, s: bm25Scores[i] }))
+    .sort((a, b) => b.s - a.s);
+
+  const vecRankMap = new Map<number, number>();
+  vecOrder.forEach((item, rank) => vecRankMap.set(item.i, rank + 1));
+  const bm25RankMap = new Map<number, number>();
+  bm25Order.forEach((item, rank) => bm25RankMap.set(item.i, rank + 1));
+
+  const queryLower = query.toLowerCase();
+
+  const scored: RetrievedChunk[] = chunks.map((chunk, idx) => {
+    const vecScore = vecScores[idx];
+    const kwScore = bm25Scores[idx];
+    const unitBoost =
+      chunk.unitHint && queryLower.includes(chunk.unitHint.toLowerCase().slice(0, 12))
+        ? 0.08
+        : 0;
+
+    let fusedScore = kwScore + unitBoost;
+    if (hasVectors) {
+      const rrf =
+        1 / (60 + (vecRankMap.get(idx) || 999)) +
+        1 / (60 + (bm25RankMap.get(idx) || 999));
+      // Blend absolute similarity + RRF normalized
+      fusedScore = 0.62 * vecScore + 0.25 * kwScore + 0.13 * (rrf * 30) + unitBoost;
     }
 
     return {
@@ -179,11 +326,70 @@ export async function rankChunksForQuery(
       chunkIndex: chunk.chunkIndex,
       unitHint: chunk.unitHint,
       content: chunk.content,
-      score: Number(score.toFixed(4)),
+      score: Number(Math.min(1, fusedScore).toFixed(4)),
+      vectorScore: hasVectors ? vecScore : undefined,
+      keywordScore: kwScore,
+      matchedQuery: query,
     };
   });
 
-  return scored
+  return scored.sort((a, b) => b.score - a.score).slice(0, topK);
+}
+
+/**
+ * Multi-Query Per-Unit RAG Retrieval:
+ * Ensures every selected syllabus unit gets dedicated retrieved passages,
+ * avoiding single-query over-concentration on one chapter.
+ */
+export async function retrieveChunksForBlueprint(
+  config: QuestionPaperConfig,
+  chunks: Array<DocumentChunk & { documentTitle: string }>,
+  totalLimit = 18
+): Promise<{ passages: RetrievedChunk[]; strategy: string }> {
+  if (chunks.length === 0) {
+    return { passages: [], strategy: "no-chunks" };
+  }
+
+  const queries: string[] = [];
+  if (config.units && config.units.length > 0) {
+    for (const unit of config.units) {
+      queries.push(`${config.subject} ${unit} ${config.additionalInstructions || ""}`.trim());
+    }
+  }
+  queries.push(
+    `${config.subject} ${config.examName} ${config.additionalInstructions || ""}`.trim()
+  );
+
+  // Batch embed all queries at once if Gemini vectors exist
+  const hasVectors = hasGeminiKey() && chunks.some((c) => c.embedding && c.embedding.length > 0);
+  const queryEmbeddings = hasVectors ? await embedTexts(queries) : queries.map(() => null);
+
+  const perQueryK = Math.max(3, Math.ceil(totalLimit / queries.length) + 1);
+  const byChunkId = new Map<string, RetrievedChunk>();
+
+  for (let i = 0; i < queries.length; i++) {
+    const ranked = await rankChunksForQuery(
+      queries[i],
+      chunks,
+      perQueryK,
+      queryEmbeddings[i]
+    );
+    for (const item of ranked) {
+      const existing = byChunkId.get(item.chunkId);
+      if (!existing || item.score > existing.score) {
+        byChunkId.set(item.chunkId, item);
+      }
+    }
+  }
+
+  const passages = Array.from(byChunkId.values())
     .sort((a, b) => b.score - a.score)
-    .slice(0, topK);
+    .slice(0, totalLimit);
+
+  return {
+    passages,
+    strategy: hasVectors
+      ? "multi-query-hybrid-vector-bm25-rrf"
+      : "multi-query-bm25-keyword",
+  };
 }

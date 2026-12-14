@@ -1,6 +1,10 @@
 import crypto from "node:crypto";
-import { generateStructuredJSON, hasGeminiKey } from "./gemini";
-import { rankChunksForQuery } from "./rag";
+import {
+  generateStructuredJSON,
+  getGeminiEmbeddingModel,
+  hasGeminiKey,
+} from "./gemini";
+import { rankChunksForQuery, retrieveChunksForBlueprint } from "./rag";
 import {
   BloomLevel,
   DifficultyLevel,
@@ -195,32 +199,35 @@ export async function generateQuestionPaperWithRAG(params: {
   config: QuestionPaperConfig;
   chunks: Array<DocumentChunk & { documentTitle: string }>;
   defaultInstructions: string;
+  avoidQuestions?: string[];
 }): Promise<QuestionPaperContent> {
-  const { config, chunks, defaultInstructions } = params;
+  const { config, chunks, defaultInstructions, avoidQuestions } = params;
 
-  const queryText = [
-    config.subject,
-    config.examName,
-    ...(config.units || []),
-    config.additionalInstructions || "",
-  ]
-    .filter(Boolean)
-    .join(" ");
-
-  const retrieved = await rankChunksForQuery(queryText, chunks, 14);
+  const { passages: retrieved, strategy } = await retrieveChunksForBlueprint(
+    config,
+    chunks,
+    18
+  );
   const instructionsList = defaultInstructions
     .split("\n")
     .map((l) => l.replace(/^\d+\.\s*/, "").trim())
     .filter(Boolean);
+
+  let fallbackReason: string | undefined;
 
   if (hasGeminiKey() && retrieved.length > 0) {
     try {
       const contextBlock = retrieved
         .map(
           (c, idx) =>
-            `[PASSAGE ${idx + 1} | DocId: ${c.documentId} | Title: "${c.documentTitle}" | Chunk: ${c.chunkIndex} | Unit: ${c.unitHint || "General"}]\n${c.content}`
+            `[PASSAGE ${idx + 1} | DocId: ${c.documentId} | Title: "${c.documentTitle}" | Chunk: ${c.chunkIndex} | Score: ${c.score} | Unit: ${c.unitHint || "General"}]\n${c.content}`
         )
         .join("\n\n");
+
+      const avoidBlock =
+        avoidQuestions && avoidQuestions.length > 0
+          ? `\nQUESTIONS TO AVOID (DO NOT REPEAT OR CLOSELY PARAPHRASE FOR THIS ALTERNATE SET):\n${avoidQuestions.map((q, i) => `${i + 1}. ${q}`).join("\n")}`
+          : "";
 
       const systemPrompt = `You are an expert academic examination paper setter for ${config.institutionName}.
 Your task is to generate a rigorous, syllabus-grounded question paper strictly following the teacher's blueprint and ONLY using facts/topics grounded in the retrieved study material passages.
@@ -279,8 +286,9 @@ CRITICAL RULES:
 
 SECTIONS BLUEPRINT:
 ${JSON.stringify(config.sectionBlueprints, null, 2)}
+${avoidBlock}
 
-RETRIEVED STUDY MATERIAL PASSAGES:
+RETRIEVED STUDY MATERIAL PASSAGES (Ranked via ${strategy}):
 ${contextBlock}`;
 
       const { data, model } = await generateStructuredJSON<{
@@ -361,13 +369,22 @@ ${contextBlock}`;
         generationMeta: {
           mode: "gemini",
           model,
+          embeddingModel: getGeminiEmbeddingModel(),
+          retrievalStrategy: strategy,
           retrievedChunkCount: retrieved.length,
+          retrievedPassages: retrieved.map((r) => ({
+            ...r,
+            content: r.content.slice(0, 320),
+          })),
           generatedAt: new Date().toISOString(),
         },
       };
     } catch (err) {
-      console.warn("[Gemini Generation Failed, falling back to Local RAG]", err);
+      fallbackReason = err instanceof Error ? err.message : String(err);
+      console.warn("[Gemini Generation Failed, falling back to Local RAG]", fallbackReason);
     }
+  } else if (!hasGeminiKey()) {
+    fallbackReason = "GEMINI_API_KEY not configured.";
   }
 
   // Context-grounded Local RAG Synthesizer fallback
@@ -467,7 +484,13 @@ ${contextBlock}`;
     generationMeta: {
       mode: "local-rag-fallback",
       model: "local-rag-synthesizer",
+      retrievalStrategy: strategy,
       retrievedChunkCount: retrieved.length,
+      retrievedPassages: retrieved.map((r) => ({
+        ...r,
+        content: r.content.slice(0, 320),
+      })),
+      fallbackReason,
       generatedAt: new Date().toISOString(),
     },
   };

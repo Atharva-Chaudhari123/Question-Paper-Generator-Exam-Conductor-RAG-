@@ -1,9 +1,12 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentTeacherId } from "@/lib/auth-context";
+import { getCurrentTeacher } from "@/lib/auth-context";
 import { getDb } from "@/lib/db";
+import { generateQuestionPaperWithRAG } from "@/lib/generator";
+import { ensureMissingEmbeddings } from "@/lib/rag";
 import {
   addChatMessage,
+  getChunksForDocuments,
   getQuestionPaperById,
   logActivity,
 } from "@/lib/repositories";
@@ -14,9 +17,9 @@ export async function POST(
   ctx: { params: Promise<{ id: string }> }
 ) {
   try {
-    const teacherId = await getCurrentTeacherId();
+    const teacher = await getCurrentTeacher();
     const { id } = await ctx.params;
-    const source = getQuestionPaperById(teacherId, id);
+    const source = getQuestionPaperById(teacher.id, id);
     if (!source) {
       return NextResponse.json({ error: "Question paper not found." }, { status: 404 });
     }
@@ -24,6 +27,7 @@ export async function POST(
     const body = (await req.json().catch(() => ({}))) as {
       setLabel?: string;
       title?: string;
+      mode?: "clone" | "ai-variant";
     };
 
     const nextSet =
@@ -32,26 +36,12 @@ export async function POST(
         ? "Set B"
         : source.setLabel === "Set B"
           ? "Set C"
-          : `${source.setLabel} (Copy)`);
+          : `${source.setLabel} (Alt)`);
 
     const newId = `paper-${crypto.randomUUID().slice(0, 8)}`;
     const now = new Date().toISOString();
-    const clonedTitle = body.title || `${source.title.replace(/\s*\(Set [A-Z]\)/i, "")} (${nextSet})`;
-
-    const clonedPaper = JSON.parse(JSON.stringify(source.paper));
-    clonedPaper.header.setLabel = nextSet;
-    clonedPaper.sections = clonedPaper.sections.map(
-      (sec: (typeof clonedPaper.sections)[number]) => ({
-        ...sec,
-        questions: sec.questions.map((q: (typeof sec.questions)[number]) => ({
-          ...q,
-          id: `q-${crypto.randomUUID().slice(0, 8)}`,
-          approved: false,
-          needsReview: true,
-          reviewNote: `Duplicated from ${source.setLabel} — review or regenerate variants`,
-        })),
-      })
-    );
+    const clonedTitle =
+      body.title || `${source.title.replace(/\s*\(Set [A-Z]\)/i, "")} (${nextSet})`;
 
     const clonedConfig = {
       ...source.config,
@@ -59,7 +49,43 @@ export async function POST(
       setLabel: nextSet,
     };
 
-    const validation = validateQuestionPaper(clonedPaper, clonedConfig);
+    let nextPaper = JSON.parse(JSON.stringify(source.paper));
+
+    if (body.mode === "ai-variant") {
+      const avoidQuestions = source.paper.sections.flatMap((s) =>
+        s.questions.map((q) => q.text)
+      );
+      await ensureMissingEmbeddings(
+        teacher.id,
+        clonedConfig.documentIds?.length ? clonedConfig.documentIds : undefined
+      );
+      const chunks = getChunksForDocuments(
+        teacher.id,
+        clonedConfig.documentIds?.length ? clonedConfig.documentIds : undefined
+      );
+      nextPaper = await generateQuestionPaperWithRAG({
+        config: clonedConfig,
+        chunks,
+        defaultInstructions: teacher.defaultInstructions,
+        avoidQuestions,
+      });
+    } else {
+      nextPaper.header.setLabel = nextSet;
+      nextPaper.sections = nextPaper.sections.map(
+        (sec: (typeof nextPaper.sections)[number]) => ({
+          ...sec,
+          questions: sec.questions.map((q: (typeof sec.questions)[number]) => ({
+            ...q,
+            id: `q-${crypto.randomUUID().slice(0, 8)}`,
+            approved: false,
+            needsReview: true,
+            reviewNote: `Duplicated from ${source.setLabel} — review or regenerate variants`,
+          })),
+        })
+      );
+    }
+
+    const validation = validateQuestionPaper(nextPaper, clonedConfig);
 
     const db = getDb();
     db.prepare(`
@@ -70,7 +96,7 @@ export async function POST(
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       newId,
-      teacherId,
+      teacher.id,
       clonedTitle,
       source.subject,
       source.examName,
@@ -80,7 +106,7 @@ export async function POST(
       "Draft",
       nextSet,
       JSON.stringify(clonedConfig),
-      JSON.stringify(clonedPaper),
+      JSON.stringify(nextPaper),
       JSON.stringify(validation),
       now,
       now
@@ -88,21 +114,30 @@ export async function POST(
 
     addChatMessage({
       paperId: newId,
-      teacherId,
+      teacherId: teacher.id,
       role: "assistant",
-      content: `Duplicated **${source.title}** as **${nextSet}**. All questions are marked for review so you can regenerate variations or swap topics before approving this set.`,
-      appliedSummary: `Created ${nextSet} duplicate`,
+      content:
+        body.mode === "ai-variant"
+          ? `Generated a fresh **AI Variant (${nextSet})** of **${source.title}** using RAG passages while avoiding duplicate questions from ${source.setLabel}.`
+          : `Duplicated **${source.title}** as **${nextSet}**. All questions are marked for review so you can regenerate variations before approving.`,
+      appliedSummary:
+        body.mode === "ai-variant"
+          ? `Generated fresh ${nextSet} via RAG`
+          : `Created ${nextSet} duplicate`,
     });
 
     logActivity({
-      teacherId,
-      action: "duplicated",
+      teacherId: teacher.id,
+      action: body.mode === "ai-variant" ? "variant-generated" : "duplicated",
       entityType: "paper",
       entityId: newId,
-      summary: `Duplicated "${source.title}" into "${clonedTitle}"`,
+      summary:
+        body.mode === "ai-variant"
+          ? `Generated AI Variant "${clonedTitle}" from ${source.setLabel}`
+          : `Duplicated "${source.title}" into "${clonedTitle}"`,
     });
 
-    const created = getQuestionPaperById(teacherId, newId);
+    const created = getQuestionPaperById(teacher.id, newId);
     return NextResponse.json({ paper: created }, { status: 201 });
   } catch (error) {
     console.error("[POST /api/papers/[id]/duplicate]", error);

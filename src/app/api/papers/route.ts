@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentTeacher } from "@/lib/auth-context";
 import { getDb } from "@/lib/db";
 import { generateQuestionPaperWithRAG } from "@/lib/generator";
+import { ensureMissingEmbeddings } from "@/lib/rag";
 import {
   addChatMessage,
   getChunksForDocuments,
@@ -55,6 +56,11 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
+
+    await ensureMissingEmbeddings(
+      teacher.id,
+      config.documentIds?.length ? config.documentIds : undefined
+    );
 
     const chunks = getChunksForDocuments(
       teacher.id,

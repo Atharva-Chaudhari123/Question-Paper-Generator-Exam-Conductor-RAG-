@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentTeacher } from "@/lib/auth-context";
-import { hasGeminiKey } from "@/lib/gemini";
+import { getGeminiEmbeddingModel, getGeminiModel, hasGeminiKey } from "@/lib/gemini";
 import {
   listActivityLogs,
   listDocuments,
@@ -21,6 +21,8 @@ export async function GET() {
     return NextResponse.json({
       teacher,
       aiMode: hasGeminiKey() ? "gemini" : "local-rag-fallback",
+      geminiModel: getGeminiModel(),
+      embeddingModel: getGeminiEmbeddingModel(),
       stats: {
         totalPapers: papers.length,
         approvedPapers: approvedCount,

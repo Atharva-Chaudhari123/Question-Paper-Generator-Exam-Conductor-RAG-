@@ -29,6 +29,7 @@ export async function POST(req: NextRequest) {
   try {
     const formData = await req.formData();
     const file = formData.get("file");
+    const rawText = String(formData.get("rawText") || "").trim();
     const titleInput = String(formData.get("title") || "").trim();
     const subject = String(formData.get("subject") || "General Subject").trim();
     const academicLevel = String(
@@ -36,17 +37,30 @@ export async function POST(req: NextRequest) {
     ).trim();
     const unitTagsRaw = String(formData.get("unitTags") || "").trim();
 
-    if (!(file instanceof File)) {
-      return NextResponse.json(
-        { error: "Please attach a PDF, DOCX, or TXT study material file." },
-        { status: 400 }
-      );
-    }
+    let fileType: "PDF" | "DOCX" | "TXT" | null = null;
+    let fileName = "";
+    let fileSize = 0;
+    let buffer: Buffer | null = null;
 
-    const fileType = detectFileType(file.name, file.type);
-    if (!fileType) {
+    if (file instanceof File) {
+      fileType = detectFileType(file.name, file.type);
+      if (!fileType) {
+        return NextResponse.json(
+          { error: "Unsupported file format. Please upload PDF, DOCX, or TXT files." },
+          { status: 400 }
+        );
+      }
+      fileName = file.name;
+      fileSize = file.size;
+      buffer = Buffer.from(await file.arrayBuffer());
+    } else if (rawText.length >= 20) {
+      fileType = "TXT";
+      fileName = `${(titleInput || subject || "Syllabus_Notes").replace(/[^a-zA-Z0-9_-]+/g, "_")}.txt`;
+      buffer = Buffer.from(rawText, "utf-8");
+      fileSize = buffer.byteLength;
+    } else {
       return NextResponse.json(
-        { error: "Unsupported file format. Please upload PDF, DOCX, or TXT files." },
+        { error: "Please attach a PDF, DOCX, or TXT file, or paste at least 20 characters of syllabus/notes text." },
         { status: 400 }
       );
     }
@@ -54,7 +68,7 @@ export async function POST(req: NextRequest) {
     const docId = `doc-${crypto.randomUUID().slice(0, 8)}`;
     const now = new Date().toISOString();
     const title =
-      titleInput || file.name.replace(/\.(pdf|docx|txt|md)$/i, "");
+      titleInput || fileName.replace(/\.(pdf|docx|txt|md)$/i, "");
     const unitTags = unitTagsRaw
       ? unitTagsRaw
           .split(",")
@@ -62,8 +76,7 @@ export async function POST(req: NextRequest) {
           .filter(Boolean)
       : [];
 
-    const buffer = Buffer.from(await file.arrayBuffer());
-    const safeName = `${docId}_${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+    const safeName = `${docId}_${fileName.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
     const storedPath = path.join(getUploadsDir(), safeName);
     fs.writeFileSync(storedPath, buffer);
 
@@ -78,12 +91,12 @@ export async function POST(req: NextRequest) {
       docId,
       teacherId,
       title,
-      file.name,
+      fileName,
       fileType,
       subject,
       academicLevel,
       JSON.stringify(unitTags),
-      file.size,
+      fileSize,
       storedPath,
       "",
       0,

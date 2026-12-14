@@ -9,6 +9,7 @@ import {
   FileCheck2,
   Plus,
   Search,
+  Sparkles,
   Trash2,
 } from "lucide-react";
 import { PaperStatusBadge } from "@/components/StatusBadges";
@@ -62,13 +63,16 @@ export default function MyQuestionPapersPage() {
     };
   }, [statusFilter, search]);
 
-  const handleDuplicate = async (paper: QuestionPaperRecord) => {
-    setDuplicatingId(paper.id);
+  const handleDuplicate = async (
+    paper: QuestionPaperRecord,
+    mode: "clone" | "ai-variant" = "clone"
+  ) => {
+    setDuplicatingId(`${paper.id}-${mode}`);
     try {
       const res = await fetch(`/api/papers/${paper.id}/duplicate`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
+        body: JSON.stringify({ mode }),
       });
       const data = await res.json();
       if (data.paper) {
@@ -222,13 +226,26 @@ export default function MyQuestionPapersPage() {
 
                 <button
                   type="button"
-                  onClick={() => handleDuplicate(paper)}
-                  disabled={duplicatingId === paper.id}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                  title="Duplicate as another set (Set B/C)"
+                  onClick={() => handleDuplicate(paper, "clone")}
+                  disabled={Boolean(duplicatingId)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                  title="Clone as another set (Set B/C)"
                 >
                   <Copy className="h-3.5 w-3.5" />
-                  {duplicatingId === paper.id ? "Cloning..." : "Duplicate Set"}
+                  {duplicatingId === `${paper.id}-clone` ? "Cloning..." : "Clone Set"}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleDuplicate(paper, "ai-variant")}
+                  disabled={Boolean(duplicatingId)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100 disabled:opacity-50"
+                  title="Generate fresh non-overlapping AI variant set from RAG"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {duplicatingId === `${paper.id}-ai-variant`
+                    ? "Generating..."
+                    : "AI Variant Set"}
                 </button>
 
                 {paper.status === "Approved" && (

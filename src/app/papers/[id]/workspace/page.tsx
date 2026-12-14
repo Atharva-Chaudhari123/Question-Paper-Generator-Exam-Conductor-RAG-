@@ -13,11 +13,15 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Database,
   Edit3,
+  Eye,
+  EyeOff,
   Loader2,
   Plus,
   RefreshCw,
   Save,
+  Search,
   Send,
   Sparkles,
   Trash2,
@@ -30,6 +34,7 @@ import {
   QuestionItem,
   QuestionPaperContent,
   QuestionPaperRecord,
+  RetrievedChunk,
 } from "@/lib/types";
 
 const DIFFICULTIES: DifficultyLevel[] = ["Easy", "Medium", "Hard"];
@@ -62,14 +67,29 @@ export default function WorkspacePage({
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
+  // Left panel tab: chat vs rag inspector
+  const [leftTab, setLeftTab] = useState<"chat" | "rag">("chat");
+  const [ragSearchInput, setRagSearchInput] = useState("");
+  const [ragSearching, setRagSearching] = useState(false);
+  const [liveRagResults, setLiveRagResults] = useState<RetrievedChunk[] | null>(
+    null
+  );
+
   // Chat state
   const [chatInput, setChatInput] = useState("");
   const [chatSending, setChatSending] = useState(false);
 
   // Canvas editing states
-  const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
+  const [showAnswerKey, setShowAnswerKey] = useState(false);
+  const [editingQuestionId, setEditingQuestionId] = useState<string | null>(
+    null
+  );
   const [editDraft, setEditDraft] = useState<QuestionItem | null>(null);
   const [regeneratingId, setRegeneratingId] = useState<string | null>(null);
+  const [regenPromptTarget, setRegenPromptTarget] = useState<string | null>(
+    null
+  );
+  const [regenInstruction, setRegenInstruction] = useState("");
   const [expandedSourceId, setExpandedSourceId] = useState<string | null>(null);
   const [editingHeader, setEditingHeader] = useState(false);
 
@@ -122,8 +142,33 @@ export default function WorkspacePage({
     }
   };
 
+  const handleWorkspaceRagSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!ragSearchInput.trim() || !record) return;
+    setRagSearching(true);
+    try {
+      const res = await fetch("/api/rag/search", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          query: ragSearchInput.trim(),
+          documentIds: record.config.documentIds?.length
+            ? record.config.documentIds
+            : undefined,
+          topK: 8,
+        }),
+      });
+      const data = await res.json();
+      if (data.results) setLiveRagResults(data.results);
+    } finally {
+      setRagSearching(false);
+    }
+  };
+
   const handleRegenerate = async (questionId: string, instruction?: string) => {
     setRegeneratingId(questionId);
+    setRegenPromptTarget(null);
+    setRegenInstruction("");
     try {
       const res = await fetch(`/api/papers/${id}/regenerate-question`, {
         method: "POST",
@@ -134,7 +179,6 @@ export default function WorkspacePage({
       if (data.paper) {
         setRecord(data.paper);
       }
-      // Refresh chat messages
       const refreshed = await fetch(`/api/papers/${id}`).then((r) => r.json());
       if (refreshed.messages) setMessages(refreshed.messages);
     } finally {
@@ -270,6 +314,8 @@ export default function WorkspacePage({
   }
 
   const { paper, validation } = record;
+  const displayedPassages =
+    liveRagResults || paper.generationMeta?.retrievedPassages || [];
 
   return (
     <div className="flex h-[calc(100vh-0px)] flex-col lg:h-screen">
@@ -285,12 +331,34 @@ export default function WorkspacePage({
             </div>
             <p className="text-xs text-slate-500">
               {paper.header.subject} · {paper.header.setLabel} ·{" "}
-              {paper.header.durationMinutes} mins
+              {paper.header.durationMinutes} mins ·{" "}
+              <span className="font-medium text-blue-700">
+                {paper.generationMeta?.mode === "gemini"
+                  ? `Generated via ${paper.generationMeta.model}`
+                  : "Local RAG Synthesizer"}
+              </span>
             </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setShowAnswerKey(!showAnswerKey)}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+              showAnswerKey
+                ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+            }`}
+          >
+            {showAnswerKey ? (
+              <EyeOff className="h-3.5 w-3.5" />
+            ) : (
+              <Eye className="h-3.5 w-3.5" />
+            )}
+            {showAnswerKey ? "Hide Answer Key" : "Show Answer Key"}
+          </button>
+
           {/* Live Validation Summary Pill */}
           <div
             className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold ${
@@ -331,114 +399,223 @@ export default function WorkspacePage({
 
       {/* Split Screen Workspace */}
       <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-12">
-        {/* LEFT PANEL — AI Chat Co-Author */}
-        <aside className="flex min-h-[360px] flex-col border-b border-slate-200 bg-slate-50/70 lg:col-span-4 lg:min-h-0 lg:border-b-0 lg:border-r">
-          <div className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3">
-            <div className="flex items-center gap-2">
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-600 text-white">
-                <Bot className="h-4 w-4" />
-              </div>
-              <div>
-                <p className="text-xs font-bold text-slate-900">
-                  AI Co-Author (RAG)
-                </p>
-                <p className="text-[11px] text-slate-500">
-                  {aiMode === "gemini"
-                    ? "Gemini 2.5 Flash Connected"
-                    : "Local RAG Command Mode"}
-                </p>
-              </div>
+        {/* LEFT PANEL — AI Co-Author Chat & RAG Inspector */}
+        <aside className="flex min-h-[380px] flex-col border-b border-slate-200 bg-slate-50/70 lg:col-span-4 lg:min-h-0 lg:border-b-0 lg:border-r">
+          {/* Tabs */}
+          <div className="flex items-center justify-between border-b border-slate-200 bg-white px-3 py-2">
+            <div className="flex rounded-lg bg-slate-100 p-0.5 text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => setLeftTab("chat")}
+                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 transition ${
+                  leftTab === "chat"
+                    ? "bg-white text-slate-900 shadow-xs"
+                    : "text-slate-600"
+                }`}
+              >
+                <Bot className="h-3.5 w-3.5 text-blue-600" />
+                AI Chat
+              </button>
+              <button
+                type="button"
+                onClick={() => setLeftTab("rag")}
+                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 transition ${
+                  leftTab === "rag"
+                    ? "bg-white text-slate-900 shadow-xs"
+                    : "text-slate-600"
+                }`}
+              >
+                <Database className="h-3.5 w-3.5 text-indigo-600" />
+                RAG Context ({paper.generationMeta?.retrievedChunkCount ?? 0})
+              </button>
             </div>
+
             <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700">
-              Live Sync
+              {aiMode === "gemini" ? "Gemini RAG" : "Local RAG"}
             </span>
           </div>
 
-          {/* Chat Feed */}
-          <div className="flex-1 space-y-3 overflow-y-auto p-4">
-            {messages.map((msg) => (
-              <div
-                key={msg.id}
-                className={`flex flex-col ${
-                  msg.role === "user" ? "items-end" : "items-start"
-                }`}
-              >
-                <div
-                  className={`max-w-[92%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed shadow-xs ${
-                    msg.role === "user"
-                      ? "bg-blue-600 text-white"
-                      : "border border-slate-200 bg-white text-slate-800"
-                  }`}
-                >
-                  <p className="whitespace-pre-wrap">{msg.content}</p>
-                  {msg.appliedSummary && (
-                    <div className="mt-2 inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
-                      <Check className="h-3 w-3" />
-                      {msg.appliedSummary}
+          {leftTab === "chat" ? (
+            <>
+              {/* Chat Feed */}
+              <div className="flex-1 space-y-3 overflow-y-auto p-4">
+                {messages.map((msg) => (
+                  <div
+                    key={msg.id}
+                    className={`flex flex-col ${
+                      msg.role === "user" ? "items-end" : "items-start"
+                    }`}
+                  >
+                    <div
+                      className={`max-w-[92%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed shadow-xs ${
+                        msg.role === "user"
+                          ? "bg-blue-600 text-white"
+                          : "border border-slate-200 bg-white text-slate-800"
+                      }`}
+                    >
+                      <p className="whitespace-pre-wrap">{msg.content}</p>
+                      {msg.appliedSummary && (
+                        <div className="mt-2 inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                          <Check className="h-3 w-3" />
+                          {msg.appliedSummary}
+                        </div>
+                      )}
                     </div>
-                  )}
+                  </div>
+                ))}
+                {chatSending && (
+                  <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs text-slate-500">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600" />
+                    Updating question paper canvas...
+                  </div>
+                )}
+              </div>
+
+              {/* Quick Instruction Chips + Input */}
+              <div className="border-t border-slate-200 bg-white p-3">
+                <div className="mb-2 flex flex-wrap gap-1.5">
+                  {[
+                    "Make Q2 harder",
+                    "Make paper more challenging",
+                    "Add a Short Answer question",
+                    "Replace Q5 with Unit 4",
+                  ].map((chip) => (
+                    <button
+                      key={chip}
+                      type="button"
+                      onClick={() => handleChatSend(chip)}
+                      disabled={chatSending}
+                      className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+                    >
+                      {chip}
+                    </button>
+                  ))}
                 </div>
-              </div>
-            ))}
-            {chatSending && (
-              <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs text-slate-500">
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600" />
-                Updating question paper canvas...
-              </div>
-            )}
-          </div>
 
-          {/* Quick Instruction Chips + Input */}
-          <div className="border-t border-slate-200 bg-white p-3">
-            <div className="mb-2 flex flex-wrap gap-1.5">
-              {[
-                "Make Q2 harder",
-                "Make paper more challenging",
-                "Add a Short Answer question",
-                "Replace Q5 with Unit 4",
-              ].map((chip) => (
-                <button
-                  key={chip}
-                  type="button"
-                  onClick={() => handleChatSend(chip)}
-                  disabled={chatSending}
-                  className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
-                >
-                  {chip}
-                </button>
-              ))}
-            </div>
-
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                handleChatSend();
-              }}
-              className="flex items-end gap-2"
-            >
-              <textarea
-                rows={2}
-                value={chatInput}
-                onChange={(e) => setChatInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
+                <form
+                  onSubmit={(e) => {
                     e.preventDefault();
                     handleChatSend();
-                  }
-                }}
-                placeholder="Ask AI to edit, regenerate, add, or adjust difficulty (e.g., 'Make Q3 Bloom Analyze level')..."
-                className="flex-1 resize-none rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-hidden"
-              />
-              <button
-                type="submit"
-                disabled={chatSending || !chatInput.trim()}
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white transition hover:bg-blue-700 disabled:opacity-40"
-                title="Send instruction"
+                  }}
+                  className="flex items-end gap-2"
+                >
+                  <textarea
+                    rows={2}
+                    value={chatInput}
+                    onChange={(e) => setChatInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        handleChatSend();
+                      }
+                    }}
+                    placeholder="Ask AI to edit, regenerate, add, or adjust difficulty (e.g., 'Make Q3 Bloom Analyze level')..."
+                    className="flex-1 resize-none rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-hidden"
+                  />
+                  <button
+                    type="submit"
+                    disabled={chatSending || !chatInput.trim()}
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white transition hover:bg-blue-700 disabled:opacity-40"
+                    title="Send instruction"
+                  >
+                    <Send className="h-4 w-4" />
+                  </button>
+                </form>
+              </div>
+            </>
+          ) : (
+            <div className="flex min-h-0 flex-1 flex-col">
+              {/* Telemetry Banner */}
+              <div className="border-b border-slate-200 bg-indigo-50/70 px-4 py-3 text-[11px] text-indigo-950">
+                <p className="font-bold">
+                  Retrieval Strategy:{" "}
+                  {paper.generationMeta?.retrievalStrategy || "hybrid-rag"}
+                </p>
+                {paper.generationMeta?.embeddingModel && (
+                  <p className="text-indigo-700">
+                    Embeddings: {paper.generationMeta.embeddingModel} · LLM:{" "}
+                    {paper.generationMeta.model}
+                  </p>
+                )}
+                {paper.generationMeta?.fallbackReason && (
+                  <p className="mt-1 font-medium text-amber-800">
+                    Note: {paper.generationMeta.fallbackReason}
+                  </p>
+                )}
+              </div>
+
+              {/* Search within workspace */}
+              <form
+                onSubmit={handleWorkspaceRagSearch}
+                className="flex gap-1.5 border-b border-slate-200 bg-white p-3"
               >
-                <Send className="h-4 w-4" />
-              </button>
-            </form>
-          </div>
+                <input
+                  type="text"
+                  value={ragSearchInput}
+                  onChange={(e) => setRagSearchInput(e.target.value)}
+                  placeholder="Search study materials..."
+                  className="flex-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900"
+                />
+                <button
+                  type="submit"
+                  disabled={ragSearching || !ragSearchInput.trim()}
+                  className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+                >
+                  {ragSearching ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Search className="h-3.5 w-3.5" />
+                  )}
+                </button>
+              </form>
+
+              {/* Passages List */}
+              <div className="flex-1 space-y-2.5 overflow-y-auto p-3">
+                {liveRagResults && (
+                  <div className="flex items-center justify-between text-[11px] font-semibold text-indigo-700">
+                    <span>Search results ({liveRagResults.length})</span>
+                    <button
+                      type="button"
+                      onClick={() => setLiveRagResults(null)}
+                      className="underline"
+                    >
+                      Reset to generated passages
+                    </button>
+                  </div>
+                )}
+                {displayedPassages.length === 0 ? (
+                  <p className="py-6 text-center text-xs text-slate-500">
+                    No retrieved passages recorded for this draft. Try searching
+                    your study materials above.
+                  </p>
+                ) : (
+                  displayedPassages.map((p, idx) => (
+                    <div
+                      key={`${p.chunkId}-${idx}`}
+                      className="rounded-xl border border-slate-200 bg-white p-3 text-xs shadow-xs"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate font-bold text-slate-900">
+                          {p.documentTitle} (#{p.chunkIndex + 1})
+                        </span>
+                        <span className="shrink-0 rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold text-indigo-800">
+                          {Math.round((p.score || 0) * 100)}%
+                        </span>
+                      </div>
+                      {p.unitHint && (
+                        <p className="mt-0.5 text-[10px] font-semibold text-blue-700">
+                          {p.unitHint}
+                        </p>
+                      )}
+                      <p className="mt-1.5 text-[11px] leading-relaxed text-slate-600">
+                        {p.content}
+                      </p>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
         </aside>
 
         {/* RIGHT PANEL — Editable Question Paper Canvas */}
@@ -606,6 +783,7 @@ export default function WorkspacePage({
                       const isEditing = editingQuestionId === q.id && editDraft;
                       const isRegen = regeneratingId === q.id;
                       const showSource = expandedSourceId === q.id;
+                      const showRegenPrompt = regenPromptTarget === q.id;
 
                       return (
                         <div
@@ -828,6 +1006,23 @@ export default function WorkspacePage({
                                 </div>
                               )}
 
+                              {/* Inline Answer Key & Marking Guidance when toggled */}
+                              {showAnswerKey && (q.correctAnswer || q.markingGuidance) && (
+                                <div className="mt-2.5 ml-7 rounded-lg border border-emerald-200 bg-emerald-50/60 px-3 py-2 text-xs text-emerald-950">
+                                  {q.correctAnswer && (
+                                    <p>
+                                      <strong>Answer:</strong> {q.correctAnswer}
+                                    </p>
+                                  )}
+                                  {q.markingGuidance && (
+                                    <p className="mt-0.5 text-emerald-900">
+                                      <strong>Marking Guidance:</strong>{" "}
+                                      {q.markingGuidance}
+                                    </p>
+                                  )}
+                                </div>
+                              )}
+
                               {/* Metadata + Actions Bar */}
                               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 pl-7">
                                 <div className="flex flex-wrap items-center gap-1.5">
@@ -889,7 +1084,11 @@ export default function WorkspacePage({
 
                                   <button
                                     type="button"
-                                    onClick={() => handleRegenerate(q.id)}
+                                    onClick={() =>
+                                      setRegenPromptTarget(
+                                        showRegenPrompt ? null : q.id
+                                      )
+                                    }
                                     disabled={isRegen}
                                     className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
                                     title="Regenerate this question with RAG"
@@ -931,6 +1130,33 @@ export default function WorkspacePage({
                                   </button>
                                 </div>
                               </div>
+
+                              {/* Optional Custom Regen Prompt Bar */}
+                              {showRegenPrompt && (
+                                <div className="mt-2.5 ml-7 flex flex-wrap items-center gap-2 rounded-lg border border-blue-200 bg-blue-50/60 p-2.5">
+                                  <input
+                                    type="text"
+                                    value={regenInstruction}
+                                    onChange={(e) =>
+                                      setRegenInstruction(e.target.value)
+                                    }
+                                    placeholder="Optional instruction (e.g. 'Make harder', 'Numerical problem', 'Focus on TLB')..."
+                                    className="min-w-[200px] flex-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-xs"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleRegenerate(
+                                        q.id,
+                                        regenInstruction.trim() || undefined
+                                      )
+                                    }
+                                    className="rounded-lg bg-blue-600 px-3 py-1 text-xs font-semibold text-white hover:bg-blue-700"
+                                  >
+                                    Regenerate Now
+                                  </button>
+                                </div>
+                              )}
 
                               {/* Expanded RAG Source Excerpt */}
                               {showSource && q.sourceRefs.length > 0 && (

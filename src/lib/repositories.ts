@@ -83,9 +83,18 @@ export function logActivity(params: {
 export function listDocuments(teacherId: string): StudyDocument[] {
   const db = getDb();
   const rows = db
-    .prepare("SELECT * FROM documents WHERE teacher_id = ? ORDER BY created_at DESC")
+    .prepare(
+      `SELECT d.*,
+              (SELECT COUNT(*) FROM document_chunks dc WHERE dc.document_id = d.id AND dc.embedding_json IS NOT NULL) as embedded_chunk_count
+       FROM documents d
+       WHERE d.teacher_id = ?
+       ORDER BY d.created_at DESC`
+    )
     .all(teacherId) as Record<string, unknown>[];
-  return rows.map(mapDocumentRow);
+  return rows.map((r) => ({
+    ...mapDocumentRow(r),
+    embeddedChunkCount: Number(r.embedded_chunk_count || 0),
+  }));
 }
 
 export function getDocumentById(
@@ -94,9 +103,19 @@ export function getDocumentById(
 ): StudyDocument | null {
   const db = getDb();
   const row = db
-    .prepare("SELECT * FROM documents WHERE id = ? AND teacher_id = ?")
+    .prepare(
+      `SELECT d.*,
+              (SELECT COUNT(*) FROM document_chunks dc WHERE dc.document_id = d.id AND dc.embedding_json IS NOT NULL) as embedded_chunk_count
+       FROM documents d
+       WHERE d.id = ? AND d.teacher_id = ?`
+    )
     .get(documentId, teacherId) as Record<string, unknown> | undefined;
-  return row ? mapDocumentRow(row) : null;
+  return row
+    ? {
+        ...mapDocumentRow(row),
+        embeddedChunkCount: Number(row.embedded_chunk_count || 0),
+      }
+    : null;
 }
 
 export function getChunksForDocuments(

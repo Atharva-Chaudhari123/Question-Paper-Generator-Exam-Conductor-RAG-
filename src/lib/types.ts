@@ -45,6 +45,7 @@ export interface StudyDocument {
   filePath: string | null;
   extractedText: string;
   chunkCount: number;
+  embeddedChunkCount?: number;
   status: DocumentStatus;
   errorMessage: string | null;
   createdAt: string;
@@ -71,6 +72,9 @@ export interface RetrievedChunk {
   unitHint: string | null;
   content: string;
   score: number;
+  vectorScore?: number;
+  keywordScore?: number;
+  matchedQuery?: string;
 }
 
 export interface QuestionSourceRef {
@@ -123,7 +127,11 @@ export interface QuestionPaperContent {
   generationMeta?: {
     mode: "gemini" | "local-rag-fallback";
     model: string;
+    embeddingModel?: string;
+    retrievalStrategy?: string;
     retrievedChunkCount: number;
+    retrievedPassages?: RetrievedChunk[];
+    fallbackReason?: string;
     generatedAt: string;
   };
 }

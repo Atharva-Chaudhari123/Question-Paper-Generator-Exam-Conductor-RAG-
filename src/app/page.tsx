@@ -29,6 +29,8 @@ import {
 interface DashboardData {
   teacher: TeacherProfile;
   aiMode: string;
+  geminiModel?: string;
+  embeddingModel?: string;
   stats: {
     totalPapers: number;
     approvedPapers: number;
@@ -203,11 +205,13 @@ export default function DashboardPage() {
             <CheckCircle2 className="h-4 w-4 text-emerald-600" />
           </div>
           <p className="mt-2 text-lg font-bold text-slate-900">
-            {aiMode === "gemini" ? "Gemini 2.5 Flash" : "Local RAG Mode"}
+            {aiMode === "gemini"
+              ? data.geminiModel || "Gemini RAG Active"
+              : "Local RAG Mode"}
           </p>
           <p className="mt-1 text-xs text-slate-500">
             {aiMode === "gemini"
-              ? "Live Gemini embeddings & generation"
+              ? `Vector RAG (${data.embeddingModel || "gemini-embedding-001"})`
               : "Set GEMINI_API_KEY in .env.local for LLM"}
           </p>
         </div>
