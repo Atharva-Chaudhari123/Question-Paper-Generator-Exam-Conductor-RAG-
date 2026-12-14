@@ -1,28 +1,36 @@
-import Database from "better-sqlite3";
-import fs from "node:fs";
-import path from "node:path";
-
-const DATA_DIR = path.join(process.cwd(), "data");
-const UPLOADS_DIR = path.join(DATA_DIR, "uploads");
-const DB_PATH = path.join(DATA_DIR, "app.db");
+import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
 
 declare global {
-  var __qpgDb: Database.Database | undefined;
-  var __qpgSeeded: boolean | undefined;
+  var __qpgNeonClient: NeonQueryFunction<false, false> | undefined;
+  var __qpgSchemaPromise: Promise<void> | undefined;
+  var __qpgSeedPromise: Promise<void> | undefined;
 }
 
-export function getUploadsDir(): string {
-  if (!fs.existsSync(UPLOADS_DIR)) {
-    fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+function getConnectionString(): string {
+  const url =
+    process.env.DATABASE_URL?.trim() ||
+    process.env.POSTGRES_URL?.trim() ||
+    process.env.NEON_DATABASE_URL?.trim();
+
+  if (!url) {
+    throw new Error(
+      "DATABASE_URL is not configured. Add your Neon PostgreSQL connection string in .env.local or Vercel Environment Variables."
+    );
   }
-  return UPLOADS_DIR;
+  return url;
 }
 
-function initSchema(db: Database.Database) {
-  db.exec(`
-    PRAGMA journal_mode = WAL;
-    PRAGMA foreign_keys = ON;
+function getClient(): NeonQueryFunction<false, false> {
+  if (!globalThis.__qpgNeonClient) {
+    globalThis.__qpgNeonClient = neon(getConnectionString());
+  }
+  return globalThis.__qpgNeonClient;
+}
 
+async function initSchema(): Promise<void> {
+  const sql = getClient();
+
+  await sql.query(`
     CREATE TABLE IF NOT EXISTS teachers (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
@@ -36,44 +44,52 @@ function initSchema(db: Database.Database) {
       password_hash TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
-    );
+    )
+  `);
 
+  await sql.query(`
+    ALTER TABLE teachers ADD COLUMN IF NOT EXISTS gemini_api_key TEXT
+  `);
+
+  await sql.query(`
     CREATE TABLE IF NOT EXISTS documents (
       id TEXT PRIMARY KEY,
-      teacher_id TEXT NOT NULL,
+      teacher_id TEXT NOT NULL REFERENCES teachers(id) ON DELETE CASCADE,
       title TEXT NOT NULL,
       file_name TEXT NOT NULL,
       file_type TEXT NOT NULL,
       subject TEXT NOT NULL,
       academic_level TEXT NOT NULL,
       unit_tags_json TEXT NOT NULL,
-      file_size INTEGER NOT NULL,
+      file_size BIGINT NOT NULL,
       file_path TEXT,
       extracted_text TEXT NOT NULL,
       chunk_count INTEGER NOT NULL DEFAULT 0,
       status TEXT NOT NULL,
       error_message TEXT,
       created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL,
-      FOREIGN KEY (teacher_id) REFERENCES teachers(id) ON DELETE CASCADE
-    );
+      updated_at TEXT NOT NULL
+    )
+  `);
 
+  await sql.query(`
     CREATE TABLE IF NOT EXISTS document_chunks (
       id TEXT PRIMARY KEY,
-      document_id TEXT NOT NULL,
+      document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
       teacher_id TEXT NOT NULL,
       chunk_index INTEGER NOT NULL,
       content TEXT NOT NULL,
       unit_hint TEXT,
       token_count INTEGER NOT NULL,
       embedding_json TEXT,
-      keywords_json TEXT NOT NULL,
-      FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE CASCADE
-    );
+      keywords_json TEXT NOT NULL
+    )
+  `);
 
+  await sql.query(`
     CREATE TABLE IF NOT EXISTS question_papers (
       id TEXT PRIMARY KEY,
-      teacher_id TEXT NOT NULL,
+      teacher_id TEXT NOT NULL REFERENCES teachers(id) ON DELETE CASCADE,
       title TEXT NOT NULL,
       subject TEXT NOT NULL,
       exam_name TEXT NOT NULL,
@@ -86,21 +102,23 @@ function initSchema(db: Database.Database) {
       paper_json TEXT NOT NULL,
       validation_json TEXT NOT NULL,
       created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL,
-      FOREIGN KEY (teacher_id) REFERENCES teachers(id) ON DELETE CASCADE
-    );
+      updated_at TEXT NOT NULL
+    )
+  `);
 
+  await sql.query(`
     CREATE TABLE IF NOT EXISTS chat_messages (
       id TEXT PRIMARY KEY,
-      paper_id TEXT NOT NULL,
+      paper_id TEXT NOT NULL REFERENCES question_papers(id) ON DELETE CASCADE,
       teacher_id TEXT NOT NULL,
       role TEXT NOT NULL,
       content TEXT NOT NULL,
       applied_summary TEXT,
-      created_at TEXT NOT NULL,
-      FOREIGN KEY (paper_id) REFERENCES question_papers(id) ON DELETE CASCADE
-    );
+      created_at TEXT NOT NULL
+    )
+  `);
 
+  await sql.query(`
     CREATE TABLE IF NOT EXISTS activity_logs (
       id TEXT PRIMARY KEY,
       teacher_id TEXT NOT NULL,
@@ -109,33 +127,70 @@ function initSchema(db: Database.Database) {
       entity_id TEXT NOT NULL,
       summary TEXT NOT NULL,
       created_at TEXT NOT NULL
-    );
-
-    CREATE INDEX IF NOT EXISTS idx_docs_teacher ON documents(teacher_id);
-    CREATE INDEX IF NOT EXISTS idx_chunks_doc ON document_chunks(document_id);
-    CREATE INDEX IF NOT EXISTS idx_papers_teacher ON question_papers(teacher_id);
-    CREATE INDEX IF NOT EXISTS idx_chat_paper ON chat_messages(paper_id);
-    CREATE INDEX IF NOT EXISTS idx_activity_teacher ON activity_logs(teacher_id);
+    )
   `);
 
-  // Safe incremental column migrations for existing local SQLite databases
-  const cols = db.prepare("PRAGMA table_info(teachers)").all() as Array<{ name: string }>;
-  if (!cols.some((c) => c.name === "gemini_api_key")) {
-    db.exec("ALTER TABLE teachers ADD COLUMN gemini_api_key TEXT");
-  }
+  await sql.query(
+    `CREATE INDEX IF NOT EXISTS idx_docs_teacher ON documents(teacher_id)`
+  );
+  await sql.query(
+    `CREATE INDEX IF NOT EXISTS idx_chunks_doc ON document_chunks(document_id)`
+  );
+  await sql.query(
+    `CREATE INDEX IF NOT EXISTS idx_papers_teacher ON question_papers(teacher_id)`
+  );
+  await sql.query(
+    `CREATE INDEX IF NOT EXISTS idx_chat_paper ON chat_messages(paper_id)`
+  );
+  await sql.query(
+    `CREATE INDEX IF NOT EXISTS idx_activity_teacher ON activity_logs(teacher_id)`
+  );
 }
 
-export function getDb(): Database.Database {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
+export async function ensureDbReady(): Promise<void> {
+  if (!globalThis.__qpgSchemaPromise) {
+    globalThis.__qpgSchemaPromise = initSchema().catch((err) => {
+      globalThis.__qpgSchemaPromise = undefined;
+      throw err;
+    });
   }
-  getUploadsDir();
+  await globalThis.__qpgSchemaPromise;
+}
 
-  if (!globalThis.__qpgDb) {
-    const db = new Database(DB_PATH);
-    initSchema(db);
-    globalThis.__qpgDb = db;
-  }
+export async function query<T = Record<string, unknown>>(
+  text: string,
+  params: unknown[] = []
+): Promise<T[]> {
+  await ensureDbReady();
+  const sql = getClient();
+  const rows = await sql.query(text, params);
+  return rows as T[];
+}
 
-  return globalThis.__qpgDb;
+export async function queryOne<T = Record<string, unknown>>(
+  text: string,
+  params: unknown[] = []
+): Promise<T | null> {
+  const rows = await query<T>(text, params);
+  return rows[0] ?? null;
+}
+
+export async function execute(
+  text: string,
+  params: unknown[] = []
+): Promise<void> {
+  await ensureDbReady();
+  const sql = getClient();
+  await sql.query(text, params);
+}
+
+export async function runInTransaction(
+  statements: Array<{ text: string; params?: unknown[] }>
+): Promise<void> {
+  if (statements.length === 0) return;
+  await ensureDbReady();
+  const sql = getClient();
+  await sql.transaction((txn) =>
+    statements.map((stmt) => txn.query(stmt.text, stmt.params ?? []))
+  );
 }

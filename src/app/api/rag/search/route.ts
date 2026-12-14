@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
         await ensureMissingEmbeddings(teacherId, documentIds);
       }
 
-      const chunks = getChunksForDocuments(teacherId, documentIds);
+      const chunks = await getChunksForDocuments(teacherId, documentIds);
       const results = await rankChunksForQuery(
         query.trim(),
         chunks,

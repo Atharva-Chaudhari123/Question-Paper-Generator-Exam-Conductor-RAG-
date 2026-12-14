@@ -435,8 +435,8 @@ export default function ProfileAndSettingsPage() {
           <div className="mt-6 flex items-center justify-between border-t border-slate-100 pt-4">
             {savedBanner ? (
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
-                <CheckCircle2 className="h-4 w-4" /> Settings saved to local
-                SQLite database.
+                <CheckCircle2 className="h-4 w-4" /> Settings saved to Neon
+                PostgreSQL database.
               </span>
             ) : (
               <span />
@@ -464,7 +464,8 @@ export default function ProfileAndSettingsPage() {
         </div>
         <p className="mt-2 text-xs leading-relaxed text-slate-600">
           Authentication guards are deferred to the next milestone per workspace
-          configuration. All SQLite tables already isolate data and API keys by{" "}
+          configuration. All Neon PostgreSQL tables already isolate data and API
+          keys by{" "}
           <code className="rounded bg-slate-100 px-1 py-0.5 text-[11px]">
             teacher_id
           </code>{" "}

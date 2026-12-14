@@ -1,12 +1,12 @@
 # AI Question Paper Generator
 
-A specialized, syllabus-grounded examination paper creation platform for teachers built with **Next.js (App Router, TypeScript, Tailwind CSS)**, **SQLite (`better-sqlite3`)**, **Hybrid RAG**, and **Google Gemini API**.
+A specialized, syllabus-grounded examination paper creation platform for teachers built with **Next.js (App Router, TypeScript, Tailwind CSS)**, **Neon PostgreSQL (`@neondatabase/serverless`)**, **Hybrid RAG**, and **Google Gemini API**.
 
 ## Core Capabilities
 
 1. **Study Materials & RAG Library (`/materials`)**
    - Upload **PDF**, **DOCX**, and **TXT** syllabi, textbooks, and lecture notes.
-   - Extracts raw text, splits into overlapping unit-aware chunks, and indexes with Gemini embeddings (`gemini-embedding-001`) + BM25 keyword fallback in local SQLite (`data/app.db`).
+   - Extracts raw text, splits into overlapping unit-aware chunks, and indexes with Gemini embeddings (`gemini-embedding-001`) + BM25 keyword fallback in Neon PostgreSQL.
    - Supports inspecting extracted RAG chunks, replacing files, and deleting materials.
 
 2. **Question Paper Generator (`/generator`)**
@@ -35,7 +35,8 @@ A specialized, syllabus-grounded examination paper creation platform for teacher
 ```bash
 npm install
 cp .env.example .env.local
-# Optionally add your GEMINI_API_KEY in .env.local (runs in Local RAG Demo Mode without a key)
+# Add your Neon DATABASE_URL in .env.local (and in Vercel Environment Variables)
+# Users can configure their own Gemini API key in /settings (or set GEMINI_API_KEY)
 npm run dev
 ```
 

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentTeacherId, withTeacherAiContext } from "@/lib/auth-context";
-import { getDb } from "@/lib/db";
+import { execute } from "@/lib/db";
 import { hasGeminiKey } from "@/lib/gemini";
 import {
   getQuestionPaperById,
@@ -19,11 +19,11 @@ export async function GET(
     return await withTeacherAiContext(async (teacher) => {
       const teacherId = teacher.id;
       const { id } = await ctx.params;
-      const record = getQuestionPaperById(teacherId, id);
+      const record = await getQuestionPaperById(teacherId, id);
       if (!record) {
         return NextResponse.json({ error: "Question paper not found." }, { status: 404 });
       }
-      const messages = listChatMessages(teacherId, id);
+      const messages = await listChatMessages(teacherId, id);
       return NextResponse.json({
         paper: record,
         messages,
@@ -46,7 +46,7 @@ export async function PATCH(
   try {
     const teacherId = await getCurrentTeacherId();
     const { id } = await ctx.params;
-    const existing = getQuestionPaperById(teacherId, id);
+    const existing = await getQuestionPaperById(teacherId, id);
     if (!existing) {
       return NextResponse.json({ error: "Question paper not found." }, { status: 404 });
     }
@@ -86,7 +86,7 @@ export async function PATCH(
       );
     }
 
-    const updated = saveQuestionPaperUpdate({
+    const updated = await saveQuestionPaperUpdate({
       teacherId,
       paperId: id,
       paper: nextPaper,
@@ -96,7 +96,7 @@ export async function PATCH(
     });
 
     if (body.status && body.status !== existing.status) {
-      logActivity({
+      await logActivity({
         teacherId,
         action: body.status.toLowerCase(),
         entityType: "paper",
@@ -122,18 +122,17 @@ export async function DELETE(
   try {
     const teacherId = await getCurrentTeacherId();
     const { id } = await ctx.params;
-    const existing = getQuestionPaperById(teacherId, id);
+    const existing = await getQuestionPaperById(teacherId, id);
     if (!existing) {
       return NextResponse.json({ error: "Question paper not found." }, { status: 404 });
     }
 
-    const db = getDb();
-    db.prepare("DELETE FROM question_papers WHERE id = ? AND teacher_id = ?").run(
-      id,
-      teacherId
+    await execute(
+      "DELETE FROM question_papers WHERE id = $1 AND teacher_id = $2",
+      [id, teacherId]
     );
 
-    logActivity({
+    await logActivity({
       teacherId,
       action: "deleted",
       entityType: "paper",

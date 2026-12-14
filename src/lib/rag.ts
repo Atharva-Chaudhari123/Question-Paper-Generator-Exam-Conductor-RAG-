@@ -1,4 +1,4 @@
-import { getDb } from "./db";
+import { query, queryOne, runInTransaction } from "./db";
 import { embedTexts, hasGeminiKey } from "./gemini";
 import { DocumentChunk, QuestionPaperConfig, RetrievedChunk } from "./types";
 
@@ -125,8 +125,8 @@ export async function chunkAndEmbedText(
 }
 
 /**
- * Ensures any processed chunks in SQLite missing Gemini embeddings get embedded
- * when GEMINI_API_KEY is available (including seeded docs or offline-uploaded docs).
+ * Ensures any processed chunks in PostgreSQL missing Gemini embeddings get embedded
+ * when a Gemini API key is available.
  */
 export async function ensureMissingEmbeddings(
   teacherId: string,
@@ -136,60 +136,55 @@ export async function ensureMissingEmbeddings(
     return { embeddedNow: 0, totalChunks: 0 };
   }
 
-  const db = getDb();
   let rows: Array<{ id: string; content: string }>;
-  let totalCountRow: { total: number };
+  let totalCountRow: { total: number | string } | null;
 
   if (documentIds && documentIds.length > 0) {
-    const placeholders = documentIds.map(() => "?").join(", ");
-    rows = db
-      .prepare(
-        `SELECT id, content FROM document_chunks
-         WHERE teacher_id = ? AND document_id IN (${placeholders}) AND embedding_json IS NULL`
-      )
-      .all(teacherId, ...documentIds) as Array<{ id: string; content: string }>;
-    totalCountRow = db
-      .prepare(
-        `SELECT COUNT(*) as total FROM document_chunks
-         WHERE teacher_id = ? AND document_id IN (${placeholders})`
-      )
-      .get(teacherId, ...documentIds) as { total: number };
+    rows = await query<{ id: string; content: string }>(
+      `SELECT id, content FROM document_chunks
+       WHERE teacher_id = $1 AND document_id = ANY($2::text[]) AND embedding_json IS NULL`,
+      [teacherId, documentIds]
+    );
+    totalCountRow = await queryOne<{ total: number | string }>(
+      `SELECT COUNT(*)::int as total FROM document_chunks
+       WHERE teacher_id = $1 AND document_id = ANY($2::text[])`,
+      [teacherId, documentIds]
+    );
   } else {
-    rows = db
-      .prepare(
-        `SELECT id, content FROM document_chunks
-         WHERE teacher_id = ? AND embedding_json IS NULL`
-      )
-      .all(teacherId) as Array<{ id: string; content: string }>;
-    totalCountRow = db
-      .prepare(
-        `SELECT COUNT(*) as total FROM document_chunks WHERE teacher_id = ?`
-      )
-      .get(teacherId) as { total: number };
+    rows = await query<{ id: string; content: string }>(
+      `SELECT id, content FROM document_chunks
+       WHERE teacher_id = $1 AND embedding_json IS NULL`,
+      [teacherId]
+    );
+    totalCountRow = await queryOne<{ total: number | string }>(
+      `SELECT COUNT(*)::int as total FROM document_chunks WHERE teacher_id = $1`,
+      [teacherId]
+    );
   }
 
+  const totalChunks = Number(totalCountRow?.total || 0);
   if (rows.length === 0) {
-    return { embeddedNow: 0, totalChunks: totalCountRow.total };
+    return { embeddedNow: 0, totalChunks };
   }
 
   const vectors = await embedTexts(rows.map((r) => r.content));
-  const updateStmt = db.prepare(
-    `UPDATE document_chunks SET embedding_json = ? WHERE id = ?`
-  );
+  const statements: Array<{ text: string; params?: unknown[] }> = [];
 
-  let embeddedNow = 0;
-  const tx = db.transaction(() => {
-    rows.forEach((row, idx) => {
-      const vec = vectors[idx];
-      if (vec && vec.length > 0) {
-        updateStmt.run(JSON.stringify(vec), row.id);
-        embeddedNow++;
-      }
-    });
+  rows.forEach((row, idx) => {
+    const vec = vectors[idx];
+    if (vec && vec.length > 0) {
+      statements.push({
+        text: `UPDATE document_chunks SET embedding_json = $1 WHERE id = $2`,
+        params: [JSON.stringify(vec), row.id],
+      });
+    }
   });
-  tx();
 
-  return { embeddedNow, totalChunks: totalCountRow.total };
+  if (statements.length > 0) {
+    await runInTransaction(statements);
+  }
+
+  return { embeddedNow: statements.length, totalChunks };
 }
 
 export function cosineSimilarity(a: number[], b: number[]): number {

@@ -3,7 +3,10 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
-  serverExternalPackages: ["better-sqlite3", "pdfkit", "mammoth", "unpdf"],
+  serverExternalPackages: ["pdfkit", "mammoth", "unpdf"],
+  outputFileTracingIncludes: {
+    "/api/papers/[id]/export": ["./node_modules/pdfkit/js/data/**"],
+  },
   turbopack: {
     rules: {
       "*.css": {

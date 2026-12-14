@@ -23,8 +23,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    setTeacherGeminiKey(teacher.id, apiKey.trim());
-    logActivity({
+    await setTeacherGeminiKey(teacher.id, apiKey.trim());
+    await logActivity({
       teacherId: teacher.id,
       action: "updated",
       entityType: "profile",
@@ -46,8 +46,8 @@ export async function POST(req: NextRequest) {
 export async function DELETE() {
   try {
     const teacher = await getCurrentTeacher();
-    setTeacherGeminiKey(teacher.id, null);
-    logActivity({
+    await setTeacherGeminiKey(teacher.id, null);
+    await logActivity({
       teacherId: teacher.id,
       action: "deleted",
       entityType: "profile",

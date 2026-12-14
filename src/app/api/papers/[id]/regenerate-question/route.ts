@@ -17,61 +17,60 @@ export async function POST(
     return await withTeacherAiContext(async (teacher) => {
       const teacherId = teacher.id;
       const { id } = await ctx.params;
-    const record = getQuestionPaperById(teacherId, id);
-    if (!record) {
-      return NextResponse.json({ error: "Question paper not found." }, { status: 404 });
-    }
+      const record = await getQuestionPaperById(teacherId, id);
+      if (!record) {
+        return NextResponse.json({ error: "Question paper not found." }, { status: 404 });
+      }
 
-    const { questionId, instruction } = (await req.json()) as {
-      questionId: string;
-      instruction?: string;
-    };
+      const { questionId, instruction } = (await req.json()) as {
+        questionId: string;
+        instruction?: string;
+      };
 
-    if (!questionId) {
-      return NextResponse.json(
-        { error: "questionId is required." },
-        { status: 400 }
+      if (!questionId) {
+        return NextResponse.json(
+          { error: "questionId is required." },
+          { status: 400 }
+        );
+      }
+
+      await ensureMissingEmbeddings(
+        teacherId,
+        record.config.documentIds?.length ? record.config.documentIds : undefined
       );
-    }
 
-    await ensureMissingEmbeddings(
-      teacherId,
-      record.config.documentIds?.length ? record.config.documentIds : undefined
-    );
+      let chunks = await getChunksForDocuments(
+        teacherId,
+        record.config.documentIds?.length ? record.config.documentIds : undefined
+      );
+      if (chunks.length === 0) {
+        chunks = await getChunksForDocuments(teacherId);
+      }
 
-    let chunks = getChunksForDocuments(
-      teacherId,
-      record.config.documentIds?.length ? record.config.documentIds : undefined
-    );
-    // If teacher gave a custom instruction and selected docs were empty, search full library
-    if (chunks.length === 0) {
-      chunks = getChunksForDocuments(teacherId);
-    }
+      const { updatedPaper, regeneratedQuestion } = await regenerateSingleQuestion({
+        paper: record.paper,
+        config: record.config,
+        questionId,
+        instruction,
+        chunks,
+      });
 
-    const { updatedPaper, regeneratedQuestion } = await regenerateSingleQuestion({
-      paper: record.paper,
-      config: record.config,
-      questionId,
-      instruction,
-      chunks,
-    });
+      const saved = await saveQuestionPaperUpdate({
+        teacherId,
+        paperId: id,
+        paper: updatedPaper,
+        status: record.status === "Approved" ? "Under Review" : record.status,
+      });
 
-    const saved = saveQuestionPaperUpdate({
-      teacherId,
-      paperId: id,
-      paper: updatedPaper,
-      status: record.status === "Approved" ? "Under Review" : record.status,
-    });
-
-    addChatMessage({
-      paperId: id,
-      teacherId,
-      role: "assistant",
-      content: instruction?.trim()
-        ? `Regenerated **Q${regeneratedQuestion.questionNumber}** following your instruction ("${instruction.trim()}") — topic: ${regeneratedQuestion.unitOrTopic}, ${regeneratedQuestion.difficulty}, Bloom: ${regeneratedQuestion.bloomLevel}.`
-        : `Regenerated **Q${regeneratedQuestion.questionNumber}** (${regeneratedQuestion.unitOrTopic}, ${regeneratedQuestion.difficulty}). Marked for teacher review on the canvas.`,
-      appliedSummary: `Regenerated Q${regeneratedQuestion.questionNumber}`,
-    });
+      await addChatMessage({
+        paperId: id,
+        teacherId,
+        role: "assistant",
+        content: instruction?.trim()
+          ? `Regenerated **Q${regeneratedQuestion.questionNumber}** following your instruction ("${instruction.trim()}") — topic: ${regeneratedQuestion.unitOrTopic}, ${regeneratedQuestion.difficulty}, Bloom: ${regeneratedQuestion.bloomLevel}.`
+          : `Regenerated **Q${regeneratedQuestion.questionNumber}** (${regeneratedQuestion.unitOrTopic}, ${regeneratedQuestion.difficulty}). Marked for teacher review on the canvas.`,
+        appliedSummary: `Regenerated Q${regeneratedQuestion.questionNumber}`,
+      });
 
       return NextResponse.json({
         paper: saved,

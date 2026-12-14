@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withTeacherAiContext } from "@/lib/auth-context";
-import { getDb } from "@/lib/db";
+import { execute } from "@/lib/db";
 import { getGeminiEmbeddingModel, hasGeminiKey } from "@/lib/gemini";
 import { ensureMissingEmbeddings } from "@/lib/rag";
 import { listDocuments } from "@/lib/repositories";
@@ -25,21 +25,21 @@ export async function POST(req: NextRequest) {
       };
 
       if (body.force) {
-        const db = getDb();
         if (body.documentIds && body.documentIds.length > 0) {
-          const placeholders = body.documentIds.map(() => "?").join(", ");
-          db.prepare(
-            `UPDATE document_chunks SET embedding_json = NULL WHERE teacher_id = ? AND document_id IN (${placeholders})`
-          ).run(teacherId, ...body.documentIds);
+          await execute(
+            `UPDATE document_chunks SET embedding_json = NULL WHERE teacher_id = $1 AND document_id = ANY($2::text[])`,
+            [teacherId, body.documentIds]
+          );
         } else {
-          db.prepare(
-            `UPDATE document_chunks SET embedding_json = NULL WHERE teacher_id = ?`
-          ).run(teacherId);
+          await execute(
+            `UPDATE document_chunks SET embedding_json = NULL WHERE teacher_id = $1`,
+            [teacherId]
+          );
         }
       }
 
       const result = await ensureMissingEmbeddings(teacherId, body.documentIds);
-      const documents = listDocuments(teacherId);
+      const documents = await listDocuments(teacherId);
 
       return NextResponse.json({
         ...result,

@@ -10,7 +10,7 @@ export async function GET(
   try {
     const teacherId = await getCurrentTeacherId();
     const { id } = await ctx.params;
-    const record = getQuestionPaperById(teacherId, id);
+    const record = await getQuestionPaperById(teacherId, id);
     if (!record) {
       return NextResponse.json({ error: "Question paper not found." }, { status: 404 });
     }
@@ -35,7 +35,7 @@ export async function GET(
         includeBloom,
         includeMetadataTags,
       });
-      logActivity({
+      await logActivity({
         teacherId,
         action: "exported",
         entityType: "paper",
@@ -57,7 +57,7 @@ export async function GET(
       includeBloom,
       includeMetadataTags,
     });
-    logActivity({
+    await logActivity({
       teacherId,
       action: "exported",
       entityType: "paper",

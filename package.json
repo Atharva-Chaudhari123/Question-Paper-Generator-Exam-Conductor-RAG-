@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "@google/genai": "^3.9.0",
-    "better-sqlite3": "^13.2.0",
+    "@neondatabase/serverless": "^1.2.2",
     "docx": "^9.16.2",
     "lucide-react": "^1.91.0",
     "mammoth": "^1.13.1",
@@ -22,7 +22,6 @@
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
-    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^20",
     "@types/pdfkit": "^0.17.7",
     "@types/react": "^19",

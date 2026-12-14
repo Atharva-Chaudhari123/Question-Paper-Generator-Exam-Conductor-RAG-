@@ -1,17 +1,15 @@
-import type Database from "better-sqlite3";
+import { ensureDbReady, queryOne, runInTransaction } from "./db";
 import { chunkAndEmbedText } from "./rag";
 import { QuestionPaperConfig, QuestionPaperContent } from "./types";
 import { validateQuestionPaper } from "./validator";
 
-export async function seedDatabaseIfEmpty(db: Database.Database): Promise<void> {
-  if (globalThis.__qpgSeeded) return;
+async function runSeed(): Promise<void> {
+  await ensureDbReady();
 
-  const existing = db
-    .prepare("SELECT COUNT(*) as count FROM teachers")
-    .get() as { count: number };
-
-  if (existing.count > 0) {
-    globalThis.__qpgSeeded = true;
+  const existing = await queryOne<{ count: string | number }>(
+    "SELECT COUNT(*)::int as count FROM teachers"
+  );
+  if (existing && Number(existing.count) > 0) {
     return;
   }
 
@@ -20,30 +18,35 @@ export async function seedDatabaseIfEmpty(db: Database.Database): Promise<void> 
     new Date(now.getTime() - h * 60 * 60 * 1000).toISOString();
 
   const teacherId = "teacher-default";
+  const statements: Array<{ text: string; params?: unknown[] }> = [];
 
-  db.prepare(`
-    INSERT INTO teachers (
-      id, name, email, institution, department, designation,
-      default_instructions, preferences_json, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
-    teacherId,
-    "Dr. Ananya Sharma",
-    "ananya.sharma@nit-academic.edu",
-    "National Institute of Technology",
-    "Department of Computer Science & Engineering",
-    "Associate Professor",
-    "1. All questions are compulsory unless stated otherwise.\n2. Figures to the right indicate full marks.\n3. Draw neat labeled diagrams wherever necessary.\n4. Assume suitable data if missing and state it clearly.",
-    JSON.stringify({
-      defaultDurationMinutes: 180,
-      defaultTotalMarks: 50,
-      includeBloomByDefault: true,
-      includeMarkingSchemeByDefault: true,
-      compactPaperLayout: false,
-    }),
-    hoursAgo(120),
-    hoursAgo(4)
-  );
+  statements.push({
+    text: `
+      INSERT INTO teachers (
+        id, name, email, institution, department, designation,
+        default_instructions, preferences_json, created_at, updated_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+      ON CONFLICT (id) DO NOTHING
+    `,
+    params: [
+      teacherId,
+      "Dr. Ananya Sharma",
+      "ananya.sharma@nit-academic.edu",
+      "National Institute of Technology",
+      "Department of Computer Science & Engineering",
+      "Associate Professor",
+      "1. All questions are compulsory unless stated otherwise.\n2. Figures to the right indicate full marks.\n3. Draw neat labeled diagrams wherever necessary.\n4. Assume suitable data if missing and state it clearly.",
+      JSON.stringify({
+        defaultDurationMinutes: 180,
+        defaultTotalMarks: 50,
+        includeBloomByDefault: true,
+        includeMarkingSchemeByDefault: true,
+        compactPaperLayout: false,
+      }),
+      hoursAgo(120),
+      hoursAgo(4),
+    ],
+  });
 
   const sampleDocs = [
     {
@@ -118,64 +121,68 @@ In UNIX inode architecture, an inode stores file metadata (permissions, timestam
     },
   ];
 
-  const insertDoc = db.prepare(`
-    INSERT INTO documents (
-      id, teacher_id, title, file_name, file_type, subject, academic_level,
-      unit_tags_json, file_size, file_path, extracted_text, chunk_count,
-      status, error_message, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `);
-
-  const insertChunk = db.prepare(`
-    INSERT INTO document_chunks (
-      id, document_id, teacher_id, chunk_index, content, unit_hint,
-      token_count, embedding_json, keywords_json
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `);
-
   for (const doc of sampleDocs) {
     const chunks = await chunkAndEmbedText(doc.text, { skipEmbeddings: true });
-    insertDoc.run(
-      doc.id,
-      teacherId,
-      doc.title,
-      doc.fileName,
-      doc.fileType,
-      doc.subject,
-      doc.academicLevel,
-      JSON.stringify(doc.unitTags),
-      doc.fileSize,
-      null,
-      doc.text,
-      chunks.length,
-      "Processed",
-      null,
-      doc.createdAt,
-      doc.createdAt
-    );
-
-    for (const chunk of chunks) {
-      insertChunk.run(
-        `${doc.id}-chunk-${chunk.chunkIndex}`,
+    statements.push({
+      text: `
+        INSERT INTO documents (
+          id, teacher_id, title, file_name, file_type, subject, academic_level,
+          unit_tags_json, file_size, file_path, extracted_text, chunk_count,
+          status, error_message, created_at, updated_at
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+        ON CONFLICT (id) DO NOTHING
+      `,
+      params: [
         doc.id,
         teacherId,
-        chunk.chunkIndex,
-        chunk.content,
-        chunk.unitHint,
-        chunk.tokenCount,
+        doc.title,
+        doc.fileName,
+        doc.fileType,
+        doc.subject,
+        doc.academicLevel,
+        JSON.stringify(doc.unitTags),
+        doc.fileSize,
         null,
-        JSON.stringify(chunk.keywords)
-      );
+        doc.text,
+        chunks.length,
+        "Processed",
+        null,
+        doc.createdAt,
+        doc.createdAt,
+      ],
+    });
+
+    for (const chunk of chunks) {
+      statements.push({
+        text: `
+          INSERT INTO document_chunks (
+            id, document_id, teacher_id, chunk_index, content, unit_hint,
+            token_count, embedding_json, keywords_json
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+          ON CONFLICT (id) DO NOTHING
+        `,
+        params: [
+          `${doc.id}-chunk-${chunk.chunkIndex}`,
+          doc.id,
+          teacherId,
+          chunk.chunkIndex,
+          chunk.content,
+          chunk.unitHint,
+          chunk.tokenCount,
+          null,
+          JSON.stringify(chunk.keywords),
+        ],
+      });
     }
   }
 
-  // Sample Paper 1: Approved (25 Marks Mid-Sem)
   const config1: QuestionPaperConfig = {
     title: "CS301 Mid-Semester Examination (Set A)",
     subject: "Operating Systems (CS301)",
     subjectCode: "CS301",
     examName: "Mid-Semester Examination 2026",
     institutionName: "National Institute of Technology",
+    department: "Department of Computer Science & Engineering",
     academicTerm: "Autumn 2026",
     setLabel: "Set A",
     totalMarks: 25,
@@ -221,6 +228,7 @@ In UNIX inode architecture, an inode stores file metadata (permissions, timestam
   const paper1: QuestionPaperContent = {
     header: {
       institutionName: "National Institute of Technology",
+      department: "Department of Computer Science & Engineering",
       examName: "Mid-Semester Examination 2026",
       subject: "Operating Systems (CS301)",
       subjectCode: "CS301",
@@ -251,6 +259,8 @@ In UNIX inode architecture, an inode stores file metadata (permissions, timestam
             difficulty: "Easy",
             bloomLevel: "Remember",
             unitOrTopic: "Unit 1: OS Architecture & System Calls",
+            courseOutcome: "CO1",
+            programOutcomes: "PO1",
             options: [
               "Trap / System call instruction",
               "Direct Memory Access (DMA) burst",
@@ -280,6 +290,8 @@ In UNIX inode architecture, an inode stores file metadata (permissions, timestam
             difficulty: "Easy",
             bloomLevel: "Remember",
             unitOrTopic: "Unit 3: Memory Management & Virtual Memory",
+            courseOutcome: "CO3",
+            programOutcomes: "PO1",
             options: [
               "First-In First-Out (FIFO)",
               "Least Recently Used (LRU)",
@@ -310,6 +322,8 @@ In UNIX inode architecture, an inode stores file metadata (permissions, timestam
             difficulty: "Medium",
             bloomLevel: "Understand",
             unitOrTopic: "Unit 2: Process Scheduling & Deadlocks",
+            courseOutcome: "CO2",
+            programOutcomes: "PO1",
             options: [
               "Frequent context switches degrade effective CPU throughput",
               "The algorithm degenerates into non-preemptive FCFS",
@@ -324,8 +338,7 @@ In UNIX inode architecture, an inode stores file metadata (permissions, timestam
                 documentTitle:
                   "Unit 2 Lecture Notes: CPU Scheduling, Synchronization & Deadlocks",
                 chunkIndex: 0,
-                excerpt:
-                  "if q is too small, frequent context switches degrade throughput.",
+                excerpt: "if q is too small, frequent context switches degrade throughput.",
               },
             ],
             approved: true,
@@ -349,6 +362,8 @@ In UNIX inode architecture, an inode stores file metadata (permissions, timestam
             difficulty: "Medium",
             bloomLevel: "Understand",
             unitOrTopic: "Unit 1: OS Architecture & System Calls",
+            courseOutcome: "CO1",
+            programOutcomes: "PO1",
             markingGuidance:
               "2 marks for kernel-space vs user-space placement; 2 marks for fault isolation vs message-passing overhead; 1 mark for extensibility.",
             sourceRefs: [
@@ -372,6 +387,8 @@ In UNIX inode architecture, an inode stores file metadata (permissions, timestam
             difficulty: "Medium",
             bloomLevel: "Apply",
             unitOrTopic: "Unit 3: Memory Management & Virtual Memory",
+            courseOutcome: "CO3",
+            programOutcomes: "PO1, PO2",
             markingGuidance:
               "2 marks for TLB associative lookup explanation; 3 marks for correct EAT = alpha*(TLB+Mem) + (1-alpha)*(TLB+2*Mem) derivation.",
             sourceRefs: [
@@ -405,6 +422,8 @@ In UNIX inode architecture, an inode stores file metadata (permissions, timestam
             difficulty: "Hard",
             bloomLevel: "Analyze",
             unitOrTopic: "Unit 2: Process Scheduling & Deadlocks",
+            courseOutcome: "CO2",
+            programOutcomes: "PO2, PO4",
             markingGuidance:
               "4 marks for the four Coffman conditions; 5 marks for Banker's safety algorithm (Need = Max - Allocation, Work/Finish loop, safe sequence); 3 marks for resource ordering proof.",
             sourceRefs: [
@@ -425,7 +444,7 @@ In UNIX inode architecture, an inode stores file metadata (permissions, timestam
     ],
     generationMeta: {
       mode: "gemini",
-      model: "gemini-2.5-flash",
+      model: "gemini-3.5-flash-lite",
       retrievedChunkCount: 6,
       generatedAt: hoursAgo(20),
     },
@@ -433,337 +452,60 @@ In UNIX inode architecture, an inode stores file metadata (permissions, timestam
 
   const validation1 = validateQuestionPaper(paper1, config1);
 
-  db.prepare(`
-    INSERT INTO question_papers (
-      id, teacher_id, title, subject, exam_name, institution_name,
-      total_marks, duration_minutes, status, set_label,
-      config_json, paper_json, validation_json, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
-    "paper-os-midsem",
-    teacherId,
-    config1.title,
-    config1.subject,
-    config1.examName,
-    config1.institutionName,
-    config1.totalMarks,
-    config1.durationMinutes,
-    "Approved",
-    config1.setLabel,
-    JSON.stringify(config1),
-    JSON.stringify(paper1),
-    JSON.stringify(validation1),
-    hoursAgo(22),
-    hoursAgo(18)
-  );
-
-  // Sample Paper 2: Under Review (30 Marks Quiz/Model Paper with 1 flagged question & uncovered Unit 4 warning)
-  const config2: QuestionPaperConfig = {
-    title: "CS301 End-Semester Practice Assessment",
-    subject: "Operating Systems (CS301)",
-    subjectCode: "CS301",
-    examName: "End-Semester Assessment 2026",
-    institutionName: "National Institute of Technology",
-    academicTerm: "Autumn 2026",
-    setLabel: "Set A",
-    totalMarks: 30,
-    durationMinutes: 120,
-    questionCount: 5,
-    questionTypes: ["MCQ", "Short Answer", "Long Answer"],
-    difficultyDistribution: { Easy: 20, Medium: 40, Hard: 40 },
-    bloomEnabled: true,
-    bloomLevels: ["Remember", "Understand", "Apply", "Analyze", "Evaluate"],
-    units: [
-      "Unit 2: Process Scheduling & Deadlocks",
-      "Unit 3: Memory Management & Virtual Memory",
-      "Unit 4: File Systems & I/O Scheduling",
+  statements.push({
+    text: `
+      INSERT INTO question_papers (
+        id, teacher_id, title, subject, exam_name, institution_name,
+        total_marks, duration_minutes, status, set_label,
+        config_json, paper_json, validation_json, created_at, updated_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+      ON CONFLICT (id) DO NOTHING
+    `,
+    params: [
+      "paper-os-midsem",
+      teacherId,
+      config1.title,
+      config1.subject,
+      config1.examName,
+      config1.institutionName,
+      config1.totalMarks,
+      config1.durationMinutes,
+      "Approved",
+      config1.setLabel,
+      JSON.stringify(config1),
+      JSON.stringify(paper1),
+      JSON.stringify(validation1),
+      hoursAgo(22),
+      hoursAgo(18),
     ],
-    documentIds: ["doc-os-syllabus", "doc-os-scheduling", "doc-os-memory"],
-    sectionBlueprints: [
-      {
-        id: "sec-a",
-        title: "Section A — Objective Questions",
-        questionType: "MCQ",
-        questionCount: 2,
-        marksPerQuestion: 2,
-      },
-      {
-        id: "sec-b",
-        title: "Section B — Short Conceptual Questions",
-        questionType: "Short Answer",
-        questionCount: 2,
-        marksPerQuestion: 6,
-      },
-      {
-        id: "sec-c",
-        title: "Section C — Descriptive Problem Solving",
-        questionType: "Long Answer",
-        questionCount: 1,
-        marksPerQuestion: 14,
-      },
+  });
+
+  statements.push({
+    text: `
+      INSERT INTO activity_logs (id, teacher_id, action, entity_type, entity_id, summary, created_at)
+      VALUES ($1, $2, $3, $4, $5, $6, $7)
+      ON CONFLICT (id) DO NOTHING
+    `,
+    params: [
+      "act-1",
+      teacherId,
+      "approved",
+      "paper",
+      "paper-os-midsem",
+      "Approved CS301 Mid-Semester Examination (Set A) (25 marks)",
+      hoursAgo(18),
     ],
-    additionalInstructions:
-      "Focus on synchronization, thrashing, and disk scheduling comparisons.",
-  };
+  });
 
-  const paper2: QuestionPaperContent = {
-    header: {
-      institutionName: "National Institute of Technology",
-      examName: "End-Semester Assessment 2026",
-      subject: "Operating Systems (CS301)",
-      subjectCode: "CS301",
-      setLabel: "Set A",
-      durationMinutes: 120,
-      totalMarks: 30,
-      academicTerm: "Autumn 2026",
-    },
-    generalInstructions: [
-      "Attempt all sections cleanly.",
-      "Marks are indicated against each question.",
-      "Justify answers using OS scheduling or memory management principles.",
-    ],
-    sections: [
-      {
-        id: "sec-a",
-        title: "Section A — Objective Questions",
-        description: "Select the single best answer. (2 x 2 = 4 Marks)",
-        questionType: "MCQ",
-        marksPerQuestion: 2,
-        questions: [
-          {
-            id: "p2-q1",
-            questionNumber: 1,
-            text: "Which CPU scheduling algorithm minimizes average waiting time when preemptive execution and exact remaining burst times are known?",
-            type: "MCQ",
-            marks: 2,
-            difficulty: "Easy",
-            bloomLevel: "Remember",
-            unitOrTopic: "Unit 2: Process Scheduling & Deadlocks",
-            options: [
-              "Shortest Remaining Time First (SRTF)",
-              "First-Come First-Served (FCFS)",
-              "Non-preemptive Priority Scheduling",
-              "FIFO Queue Scheduling",
-            ],
-            correctAnswer: "Shortest Remaining Time First (SRTF)",
-            markingGuidance: "2 marks for selecting SRTF.",
-            sourceRefs: [
-              {
-                documentId: "doc-os-scheduling",
-                documentTitle:
-                  "Unit 2 Lecture Notes: CPU Scheduling, Synchronization & Deadlocks",
-                chunkIndex: 0,
-                excerpt:
-                  "Preemptive SJF, known as Shortest Remaining Time First (SRTF), yields minimum average waiting time among all scheduling policies.",
-              },
-            ],
-            approved: true,
-            needsReview: false,
-          },
-          {
-            id: "p2-q2",
-            questionNumber: 2,
-            text: "What condition triggers thrashing in a virtual memory system?",
-            type: "MCQ",
-            marks: 2,
-            difficulty: "Medium",
-            bloomLevel: "Understand",
-            unitOrTopic: "Unit 3: Memory Management & Virtual Memory",
-            options: [
-              "A process's working set exceeds its allocated physical frames",
-              "The TLB hit ratio reaches 99%",
-              "All files use contiguous disk allocation",
-              "Binary semaphores replace counting semaphores",
-            ],
-            correctAnswer: "A process's working set exceeds its allocated physical frames",
-            markingGuidance: "2 marks for identifying working-set frame deficit.",
-            sourceRefs: [
-              {
-                documentId: "doc-os-syllabus",
-                documentTitle: "CS301 Operating Systems Official Syllabus",
-                chunkIndex: 2,
-                excerpt:
-                  "Thrashing occurs when a process spends more time paging than executing because its working set exceeds available frames.",
-              },
-            ],
-            approved: false,
-            needsReview: true,
-            reviewNote: "Check distractors before final approval.",
-          },
-        ],
-      },
-      {
-        id: "sec-b",
-        title: "Section B — Short Conceptual Questions",
-        description: "Answer each question in 150–200 words. (2 x 6 = 12 Marks)",
-        questionType: "Short Answer",
-        marksPerQuestion: 6,
-        questions: [
-          {
-            id: "p2-q3",
-            questionNumber: 3,
-            text: "Define the three requirements that any valid solution to the Critical Section problem must satisfy, and distinguish between binary and counting semaphores.",
-            type: "Short Answer",
-            marks: 6,
-            difficulty: "Medium",
-            bloomLevel: "Understand",
-            unitOrTopic: "Unit 2: Process Scheduling & Deadlocks",
-            markingGuidance:
-              "3 marks for Mutual Exclusion, Progress, Bounded Waiting; 3 marks for semaphore comparison.",
-            sourceRefs: [
-              {
-                documentId: "doc-os-scheduling",
-                documentTitle:
-                  "Unit 2 Lecture Notes: CPU Scheduling, Synchronization & Deadlocks",
-                chunkIndex: 1,
-                excerpt:
-                  "A valid solution to the critical section problem must satisfy Mutual Exclusion, Progress, and Bounded Waiting.",
-              },
-            ],
-            approved: true,
-            needsReview: false,
-          },
-          {
-            id: "p2-q4",
-            questionNumber: 4,
-            text: "Explain how multi-level page tables solve the memory footprint problem of single-level paging for 64-bit virtual address spaces.",
-            type: "Short Answer",
-            marks: 6,
-            difficulty: "Hard",
-            bloomLevel: "Analyze",
-            unitOrTopic: "Unit 3: Memory Management & Virtual Memory",
-            markingGuidance:
-              "3 marks for sparse page-table size calculation issue; 3 marks for hierarchical directory allocation.",
-            sourceRefs: [
-              {
-                documentId: "doc-os-memory",
-                documentTitle:
-                  "Unit 3 & 4 Reference: Virtual Memory, Paging & Disk Scheduling",
-                chunkIndex: 0,
-                excerpt:
-                  "Multi-level page tables prevent allocating contiguous memory for huge sparse page tables.",
-              },
-            ],
-            approved: false,
-            needsReview: false,
-          },
-        ],
-      },
-      {
-        id: "sec-c",
-        title: "Section C — Descriptive Problem Solving",
-        description: "Detailed analytical answer required. (1 x 14 = 14 Marks)",
-        questionType: "Long Answer",
-        marksPerQuestion: 14,
-        questions: [
-          {
-            id: "p2-q5",
-            questionNumber: 5,
-            text: "Compare FCFS, SJF, and Round Robin scheduling with respect to convoy effect, starvation, and average waiting time. Propose a Multilevel Feedback Queue configuration suitable for an interactive OS.",
-            type: "Long Answer",
-            marks: 14,
-            difficulty: "Hard",
-            bloomLevel: "Evaluate",
-            unitOrTopic: "Unit 2: Process Scheduling & Deadlocks",
-            markingGuidance:
-              "6 marks for comparative evaluation; 4 marks for convoy effect & starvation analysis; 4 marks for MLFQ queue design.",
-            sourceRefs: [
-              {
-                documentId: "doc-os-syllabus",
-                documentTitle: "CS301 Operating Systems Official Syllabus",
-                chunkIndex: 1,
-                excerpt:
-                  "Convoy effect occurs in FCFS when short CPU bursts wait behind a long CPU-bound process.",
-              },
-            ],
-            approved: false,
-            needsReview: true,
-            reviewNote: "Consider swapping or adding Unit 4 disk scheduling coverage.",
-          },
-        ],
-      },
-    ],
-    generationMeta: {
-      mode: "local-rag-fallback",
-      model: "rag-hybrid-synthesizer",
-      retrievedChunkCount: 6,
-      generatedAt: hoursAgo(6),
-    },
-  };
+  await runInTransaction(statements);
+}
 
-  const validation2 = validateQuestionPaper(paper2, config2);
-
-  db.prepare(`
-    INSERT INTO question_papers (
-      id, teacher_id, title, subject, exam_name, institution_name,
-      total_marks, duration_minutes, status, set_label,
-      config_json, paper_json, validation_json, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
-    "paper-os-endsem-draft",
-    teacherId,
-    config2.title,
-    config2.subject,
-    config2.examName,
-    config2.institutionName,
-    config2.totalMarks,
-    config2.durationMinutes,
-    "Under Review",
-    config2.setLabel,
-    JSON.stringify(config2),
-    JSON.stringify(paper2),
-    JSON.stringify(validation2),
-    hoursAgo(6),
-    hoursAgo(2)
-  );
-
-  // Seed initial chat messages for Paper 2
-  const insertChat = db.prepare(`
-    INSERT INTO chat_messages (id, paper_id, teacher_id, role, content, applied_summary, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-  `);
-  insertChat.run(
-    "chat-seed-1",
-    "paper-os-endsem-draft",
-    teacherId,
-    "assistant",
-    "I generated **CS301 End-Semester Practice Assessment** (30 marks, 5 questions) grounded in your 3 uploaded Operating Systems documents. Notice that Unit 4 (File Systems & I/O Scheduling) currently has 0 questions—ask me to replace a question or adjust difficulty anytime.",
-    "Generated initial 30-mark draft across Sections A, B, and C",
-    hoursAgo(6)
-  );
-
-  // Seed activity logs
-  const insertActivity = db.prepare(`
-    INSERT INTO activity_logs (id, teacher_id, action, entity_type, entity_id, summary, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-  `);
-  insertActivity.run(
-    "act-1",
-    teacherId,
-    "approved",
-    "paper",
-    "paper-os-midsem",
-    "Approved CS301 Mid-Semester Examination (Set A) (25 marks)",
-    hoursAgo(18)
-  );
-  insertActivity.run(
-    "act-2",
-    teacherId,
-    "generated",
-    "paper",
-    "paper-os-endsem-draft",
-    "Generated CS301 End-Semester Practice Assessment (Under Review)",
-    hoursAgo(6)
-  );
-  insertActivity.run(
-    "act-3",
-    teacherId,
-    "uploaded",
-    "document",
-    "doc-os-memory",
-    "Processed Memory_Virtual_Memory_Reference.pdf into RAG chunks",
-    hoursAgo(48)
-  );
-
-  globalThis.__qpgSeeded = true;
+export async function seedDatabaseIfEmpty(): Promise<void> {
+  if (!globalThis.__qpgSeedPromise) {
+    globalThis.__qpgSeedPromise = runSeed().catch((err) => {
+      globalThis.__qpgSeedPromise = undefined;
+      throw err;
+    });
+  }
+  await globalThis.__qpgSeedPromise;
 }

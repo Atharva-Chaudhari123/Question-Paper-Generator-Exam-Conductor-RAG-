@@ -1,4 +1,4 @@
-import { getDb } from "./db";
+import { queryOne } from "./db";
 import { runWithGeminiKey } from "./gemini";
 import { getTeacherGeminiKey, maskApiKey } from "./repositories";
 import { seedDatabaseIfEmpty } from "./seed";
@@ -7,24 +7,23 @@ import { TeacherProfile } from "./types";
 /**
  * Future Auth Integration Hook:
  * Currently authentication is intentionally disabled per project milestone.
- * Every entity in SQLite is already scoped by `teacher_id`.
+ * Every entity in Neon PostgreSQL is already scoped by `teacher_id`.
  * When adding authentication later (NextAuth / JWT / Session Cookies),
  * resolve the authenticated user's teacher ID here and enforce unauthorized responses.
  */
 export const DEFAULT_TEACHER_ID = "teacher-default";
 
 export async function getCurrentTeacherId(): Promise<string> {
-  const db = getDb();
-  await seedDatabaseIfEmpty(db);
+  await seedDatabaseIfEmpty();
   return DEFAULT_TEACHER_ID;
 }
 
 export async function getCurrentTeacher(): Promise<TeacherProfile> {
-  const db = getDb();
-  await seedDatabaseIfEmpty(db);
-  const row = db
-    .prepare("SELECT * FROM teachers WHERE id = ?")
-    .get(DEFAULT_TEACHER_ID) as Record<string, unknown> | undefined;
+  await seedDatabaseIfEmpty();
+  const row = await queryOne<Record<string, unknown>>(
+    "SELECT * FROM teachers WHERE id = $1",
+    [DEFAULT_TEACHER_ID]
+  );
 
   if (!row) {
     throw new Error("Default teacher profile not found.");
@@ -63,6 +62,6 @@ export async function withTeacherAiContext<T>(
   fn: (teacher: TeacherProfile) => Promise<T>
 ): Promise<T> {
   const teacher = await getCurrentTeacher();
-  const userKey = getTeacherGeminiKey(teacher.id);
+  const userKey = await getTeacherGeminiKey(teacher.id);
   return runWithGeminiKey(userKey, () => fn(teacher));
 }

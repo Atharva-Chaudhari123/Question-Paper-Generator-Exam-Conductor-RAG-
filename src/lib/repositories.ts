@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { getDb } from "./db";
+import { execute, query, queryOne } from "./db";
 import {
   ActivityLogRecord,
   ChatMessageRecord,
@@ -28,6 +28,7 @@ function mapDocumentRow(row: Record<string, unknown>): StudyDocument {
     filePath: row.file_path ? String(row.file_path) : null,
     extractedText: String(row.extracted_text || ""),
     chunkCount: Number(row.chunk_count || 0),
+    embeddedChunkCount: Number(row.embedded_chunk_count || 0),
     status: row.status as StudyDocument["status"],
     errorMessage: row.error_message ? String(row.error_message) : null,
     createdAt: String(row.created_at),
@@ -58,95 +59,76 @@ function mapPaperRow(row: Record<string, unknown>): QuestionPaperRecord {
   };
 }
 
-export function logActivity(params: {
+export async function logActivity(params: {
   teacherId: string;
   action: string;
   entityType: "document" | "paper" | "profile";
   entityId: string;
   summary: string;
-}) {
-  const db = getDb();
-  db.prepare(`
-    INSERT INTO activity_logs (id, teacher_id, action, entity_type, entity_id, summary, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-  `).run(
-    `act-${crypto.randomUUID().slice(0, 8)}`,
-    params.teacherId,
-    params.action,
-    params.entityType,
-    params.entityId,
-    params.summary,
-    new Date().toISOString()
+}): Promise<void> {
+  await execute(
+    `INSERT INTO activity_logs (id, teacher_id, action, entity_type, entity_id, summary, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    [
+      `act-${crypto.randomUUID().slice(0, 8)}`,
+      params.teacherId,
+      params.action,
+      params.entityType,
+      params.entityId,
+      params.summary,
+      new Date().toISOString(),
+    ]
   );
 }
 
-export function listDocuments(teacherId: string): StudyDocument[] {
-  const db = getDb();
-  const rows = db
-    .prepare(
-      `SELECT d.*,
-              (SELECT COUNT(*) FROM document_chunks dc WHERE dc.document_id = d.id AND dc.embedding_json IS NOT NULL) as embedded_chunk_count
-       FROM documents d
-       WHERE d.teacher_id = ?
-       ORDER BY d.created_at DESC`
-    )
-    .all(teacherId) as Record<string, unknown>[];
-  return rows.map((r) => ({
-    ...mapDocumentRow(r),
-    embeddedChunkCount: Number(r.embedded_chunk_count || 0),
-  }));
+export async function listDocuments(teacherId: string): Promise<StudyDocument[]> {
+  const rows = await query<Record<string, unknown>>(
+    `SELECT d.*,
+            (SELECT COUNT(*)::int FROM document_chunks dc WHERE dc.document_id = d.id AND dc.embedding_json IS NOT NULL) as embedded_chunk_count
+     FROM documents d
+     WHERE d.teacher_id = $1
+     ORDER BY d.created_at DESC`,
+    [teacherId]
+  );
+  return rows.map(mapDocumentRow);
 }
 
-export function getDocumentById(
+export async function getDocumentById(
   teacherId: string,
   documentId: string
-): StudyDocument | null {
-  const db = getDb();
-  const row = db
-    .prepare(
-      `SELECT d.*,
-              (SELECT COUNT(*) FROM document_chunks dc WHERE dc.document_id = d.id AND dc.embedding_json IS NOT NULL) as embedded_chunk_count
-       FROM documents d
-       WHERE d.id = ? AND d.teacher_id = ?`
-    )
-    .get(documentId, teacherId) as Record<string, unknown> | undefined;
-  return row
-    ? {
-        ...mapDocumentRow(row),
-        embeddedChunkCount: Number(row.embedded_chunk_count || 0),
-      }
-    : null;
+): Promise<StudyDocument | null> {
+  const row = await queryOne<Record<string, unknown>>(
+    `SELECT d.*,
+            (SELECT COUNT(*)::int FROM document_chunks dc WHERE dc.document_id = d.id AND dc.embedding_json IS NOT NULL) as embedded_chunk_count
+     FROM documents d
+     WHERE d.id = $1 AND d.teacher_id = $2`,
+    [documentId, teacherId]
+  );
+  return row ? mapDocumentRow(row) : null;
 }
 
-export function getChunksForDocuments(
+export async function getChunksForDocuments(
   teacherId: string,
   documentIds?: string[]
-): Array<DocumentChunk & { documentTitle: string }> {
-  const db = getDb();
-  let rows: Record<string, unknown>[];
-
-  if (documentIds && documentIds.length > 0) {
-    const placeholders = documentIds.map(() => "?").join(", ");
-    rows = db
-      .prepare(
-        `SELECT dc.*, d.title as document_title
-         FROM document_chunks dc
-         JOIN documents d ON d.id = dc.document_id
-         WHERE dc.teacher_id = ? AND dc.document_id IN (${placeholders}) AND d.status = 'Processed'
-         ORDER BY dc.document_id, dc.chunk_index`
-      )
-      .all(teacherId, ...documentIds) as Record<string, unknown>[];
-  } else {
-    rows = db
-      .prepare(
-        `SELECT dc.*, d.title as document_title
-         FROM document_chunks dc
-         JOIN documents d ON d.id = dc.document_id
-         WHERE dc.teacher_id = ? AND d.status = 'Processed'
-         ORDER BY dc.document_id, dc.chunk_index`
-      )
-      .all(teacherId) as Record<string, unknown>[];
-  }
+): Promise<Array<DocumentChunk & { documentTitle: string }>> {
+  const rows =
+    documentIds && documentIds.length > 0
+      ? await query<Record<string, unknown>>(
+          `SELECT dc.*, d.title as document_title
+           FROM document_chunks dc
+           JOIN documents d ON d.id = dc.document_id
+           WHERE dc.teacher_id = $1 AND dc.document_id = ANY($2::text[]) AND d.status = 'Processed'
+           ORDER BY dc.document_id, dc.chunk_index`,
+          [teacherId, documentIds]
+        )
+      : await query<Record<string, unknown>>(
+          `SELECT dc.*, d.title as document_title
+           FROM document_chunks dc
+           JOIN documents d ON d.id = dc.document_id
+           WHERE dc.teacher_id = $1 AND d.status = 'Processed'
+           ORDER BY dc.document_id, dc.chunk_index`,
+          [teacherId]
+        );
 
   return rows.map((r) => ({
     id: String(r.id),
@@ -162,26 +144,28 @@ export function getChunksForDocuments(
   }));
 }
 
-export function listQuestionPapers(teacherId: string): QuestionPaperRecord[] {
-  const db = getDb();
-  const rows = db
-    .prepare("SELECT * FROM question_papers WHERE teacher_id = ? ORDER BY updated_at DESC")
-    .all(teacherId) as Record<string, unknown>[];
+export async function listQuestionPapers(
+  teacherId: string
+): Promise<QuestionPaperRecord[]> {
+  const rows = await query<Record<string, unknown>>(
+    `SELECT * FROM question_papers WHERE teacher_id = $1 ORDER BY updated_at DESC`,
+    [teacherId]
+  );
   return rows.map(mapPaperRow);
 }
 
-export function getQuestionPaperById(
+export async function getQuestionPaperById(
   teacherId: string,
   paperId: string
-): QuestionPaperRecord | null {
-  const db = getDb();
-  const row = db
-    .prepare("SELECT * FROM question_papers WHERE id = ? AND teacher_id = ?")
-    .get(paperId, teacherId) as Record<string, unknown> | undefined;
+): Promise<QuestionPaperRecord | null> {
+  const row = await queryOne<Record<string, unknown>>(
+    `SELECT * FROM question_papers WHERE id = $1 AND teacher_id = $2`,
+    [paperId, teacherId]
+  );
   return row ? mapPaperRow(row) : null;
 }
 
-export function saveQuestionPaperUpdate(params: {
+export async function saveQuestionPaperUpdate(params: {
   teacherId: string;
   paperId: string;
   paper: QuestionPaperContent;
@@ -189,55 +173,54 @@ export function saveQuestionPaperUpdate(params: {
   status?: PaperStatus;
   title?: string;
   setLabel?: string;
-}): QuestionPaperRecord | null {
-  const existing = getQuestionPaperById(params.teacherId, params.paperId);
+}): Promise<QuestionPaperRecord | null> {
+  const existing = await getQuestionPaperById(params.teacherId, params.paperId);
   if (!existing) return null;
 
   const nextConfig = params.config || existing.config;
   const nextPaper = params.paper;
   const nextValidation = validateQuestionPaper(nextPaper, nextConfig);
   const nextStatus: PaperStatus = params.status || existing.status;
-  const nextTitle = params.title || nextPaper.header.subject + " — " + nextPaper.header.examName;
+  const nextTitle =
+    params.title ?? existing.title ?? `${nextPaper.header.subject} — ${nextPaper.header.examName}`;
   const nextSet = params.setLabel || nextPaper.header.setLabel || existing.setLabel;
   const now = new Date().toISOString();
 
-  const db = getDb();
-  db.prepare(`
-    UPDATE question_papers
-    SET title = ?, subject = ?, exam_name = ?, institution_name = ?,
-        total_marks = ?, duration_minutes = ?, status = ?, set_label = ?,
-        config_json = ?, paper_json = ?, validation_json = ?, updated_at = ?
-    WHERE id = ? AND teacher_id = ?
-  `).run(
-    params.title ?? existing.title ?? nextTitle,
-    nextPaper.header.subject,
-    nextPaper.header.examName,
-    nextPaper.header.institutionName,
-    nextConfig.totalMarks,
-    nextPaper.header.durationMinutes,
-    nextStatus,
-    nextSet,
-    JSON.stringify(nextConfig),
-    JSON.stringify(nextPaper),
-    JSON.stringify(nextValidation),
-    now,
-    params.paperId,
-    params.teacherId
+  await execute(
+    `UPDATE question_papers
+     SET title = $1, subject = $2, exam_name = $3, institution_name = $4,
+         total_marks = $5, duration_minutes = $6, status = $7, set_label = $8,
+         config_json = $9, paper_json = $10, validation_json = $11, updated_at = $12
+     WHERE id = $13 AND teacher_id = $14`,
+    [
+      nextTitle,
+      nextPaper.header.subject,
+      nextPaper.header.examName,
+      nextPaper.header.institutionName,
+      nextConfig.totalMarks,
+      nextPaper.header.durationMinutes,
+      nextStatus,
+      nextSet,
+      JSON.stringify(nextConfig),
+      JSON.stringify(nextPaper),
+      JSON.stringify(nextValidation),
+      now,
+      params.paperId,
+      params.teacherId,
+    ]
   );
 
   return getQuestionPaperById(params.teacherId, params.paperId);
 }
 
-export function listChatMessages(
+export async function listChatMessages(
   teacherId: string,
   paperId: string
-): ChatMessageRecord[] {
-  const db = getDb();
-  const rows = db
-    .prepare(
-      "SELECT * FROM chat_messages WHERE paper_id = ? AND teacher_id = ? ORDER BY created_at ASC"
-    )
-    .all(paperId, teacherId) as Record<string, unknown>[];
+): Promise<ChatMessageRecord[]> {
+  const rows = await query<Record<string, unknown>>(
+    `SELECT * FROM chat_messages WHERE paper_id = $1 AND teacher_id = $2 ORDER BY created_at ASC`,
+    [paperId, teacherId]
+  );
 
   return rows.map((r) => ({
     id: String(r.id),
@@ -250,28 +233,28 @@ export function listChatMessages(
   }));
 }
 
-export function addChatMessage(params: {
+export async function addChatMessage(params: {
   paperId: string;
   teacherId: string;
   role: "user" | "assistant" | "system";
   content: string;
   appliedSummary?: string | null;
-}): ChatMessageRecord {
-  const db = getDb();
+}): Promise<ChatMessageRecord> {
   const id = `msg-${crypto.randomUUID().slice(0, 8)}`;
   const createdAt = new Date().toISOString();
 
-  db.prepare(`
-    INSERT INTO chat_messages (id, paper_id, teacher_id, role, content, applied_summary, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-  `).run(
-    id,
-    params.paperId,
-    params.teacherId,
-    params.role,
-    params.content,
-    params.appliedSummary ?? null,
-    createdAt
+  await execute(
+    `INSERT INTO chat_messages (id, paper_id, teacher_id, role, content, applied_summary, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    [
+      id,
+      params.paperId,
+      params.teacherId,
+      params.role,
+      params.content,
+      params.appliedSummary ?? null,
+      createdAt,
+    ]
   );
 
   return {
@@ -285,16 +268,14 @@ export function addChatMessage(params: {
   };
 }
 
-export function listActivityLogs(
+export async function listActivityLogs(
   teacherId: string,
   limit = 10
-): ActivityLogRecord[] {
-  const db = getDb();
-  const rows = db
-    .prepare(
-      "SELECT * FROM activity_logs WHERE teacher_id = ? ORDER BY created_at DESC LIMIT ?"
-    )
-    .all(teacherId, limit) as Record<string, unknown>[];
+): Promise<ActivityLogRecord[]> {
+  const rows = await query<Record<string, unknown>>(
+    `SELECT * FROM activity_logs WHERE teacher_id = $1 ORDER BY created_at DESC LIMIT $2`,
+    [teacherId, limit]
+  );
 
   return rows.map((r) => ({
     id: String(r.id),
@@ -314,32 +295,37 @@ export function maskApiKey(key: string | null | undefined): string | null {
   return `${trimmed.slice(0, 6)}••••••••${trimmed.slice(-4)}`;
 }
 
-export function getTeacherGeminiKey(teacherId: string): string | null {
-  const db = getDb();
-  const row = db
-    .prepare("SELECT gemini_api_key FROM teachers WHERE id = ?")
-    .get(teacherId) as { gemini_api_key?: string | null } | undefined;
+export async function getTeacherGeminiKey(
+  teacherId: string
+): Promise<string | null> {
+  const row = await queryOne<{ gemini_api_key?: string | null }>(
+    "SELECT gemini_api_key FROM teachers WHERE id = $1",
+    [teacherId]
+  );
   return row?.gemini_api_key?.trim() || null;
 }
 
-export function setTeacherGeminiKey(
+export async function setTeacherGeminiKey(
   teacherId: string,
   apiKey: string | null
-): void {
-  const db = getDb();
-  db.prepare(
-    "UPDATE teachers SET gemini_api_key = ?, updated_at = ? WHERE id = ?"
-  ).run(apiKey ? apiKey.trim() : null, new Date().toISOString(), teacherId);
+): Promise<void> {
+  await execute(
+    "UPDATE teachers SET gemini_api_key = $1, updated_at = $2 WHERE id = $3",
+    [apiKey ? apiKey.trim() : null, new Date().toISOString(), teacherId]
+  );
 }
 
-export function updateTeacherProfile(
+export async function updateTeacherProfile(
   teacherId: string,
   updates: Partial<TeacherProfile>
-): TeacherProfile {
-  const db = getDb();
-  const row = db
-    .prepare("SELECT * FROM teachers WHERE id = ?")
-    .get(teacherId) as Record<string, unknown>;
+): Promise<TeacherProfile> {
+  const row = await queryOne<Record<string, unknown>>(
+    "SELECT * FROM teachers WHERE id = $1",
+    [teacherId]
+  );
+  if (!row) {
+    throw new Error("Teacher profile not found.");
+  }
 
   const existingPrefs = JSON.parse(String(row.preferences_json));
   const nextPrefs = {
@@ -348,26 +334,32 @@ export function updateTeacherProfile(
   };
   const now = new Date().toISOString();
 
-  db.prepare(`
-    UPDATE teachers
-    SET name = ?, email = ?, institution = ?, department = ?, designation = ?,
-        default_instructions = ?, preferences_json = ?, updated_at = ?
-    WHERE id = ?
-  `).run(
-    updates.name ?? String(row.name),
-    updates.email ?? String(row.email),
-    updates.institution ?? String(row.institution),
-    updates.department ?? String(row.department),
-    updates.designation ?? String(row.designation),
-    updates.defaultInstructions ?? String(row.default_instructions),
-    JSON.stringify(nextPrefs),
-    now,
-    teacherId
+  await execute(
+    `UPDATE teachers
+     SET name = $1, email = $2, institution = $3, department = $4, designation = $5,
+         default_instructions = $6, preferences_json = $7, updated_at = $8
+     WHERE id = $9`,
+    [
+      updates.name ?? String(row.name),
+      updates.email ?? String(row.email),
+      updates.institution ?? String(row.institution),
+      updates.department ?? String(row.department),
+      updates.designation ?? String(row.designation),
+      updates.defaultInstructions ?? String(row.default_instructions),
+      JSON.stringify(nextPrefs),
+      now,
+      teacherId,
+    ]
   );
 
-  const updated = db
-    .prepare("SELECT * FROM teachers WHERE id = ?")
-    .get(teacherId) as Record<string, unknown>;
+  const updated = (await queryOne<Record<string, unknown>>(
+    "SELECT * FROM teachers WHERE id = $1",
+    [teacherId]
+  ))!;
+
+  const rawUserKey = updated.gemini_api_key
+    ? String(updated.gemini_api_key).trim()
+    : null;
 
   return {
     id: String(updated.id),
@@ -378,6 +370,8 @@ export function updateTeacherProfile(
     designation: String(updated.designation),
     defaultInstructions: String(updated.default_instructions),
     preferences: JSON.parse(String(updated.preferences_json)),
+    hasCustomGeminiKey: Boolean(rawUserKey),
+    maskedGeminiKey: maskApiKey(rawUserKey),
     createdAt: String(updated.created_at),
     updatedAt: String(updated.updated_at),
   };

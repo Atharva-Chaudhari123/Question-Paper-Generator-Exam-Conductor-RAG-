@@ -19,8 +19,13 @@ export async function PATCH(req: NextRequest) {
   try {
     const teacher = await getCurrentTeacher();
     const body = await req.json();
-    const updated = updateTeacherProfile(teacher.id, body);
-    return NextResponse.json({ teacher: updated });
+    const updated = await updateTeacherProfile(teacher.id, body);
+    return NextResponse.json({
+      teacher: {
+        ...updated,
+        activeAiSource: teacher.activeAiSource,
+      },
+    });
   } catch (error) {
     console.error("[PATCH /api/profile]", error);
     return NextResponse.json(

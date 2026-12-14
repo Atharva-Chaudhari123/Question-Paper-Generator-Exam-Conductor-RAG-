@@ -10,9 +10,11 @@ import {
 export async function GET() {
   try {
     return await withTeacherAiContext(async (teacher) => {
-      const documents = listDocuments(teacher.id);
-      const papers = listQuestionPapers(teacher.id);
-      const activities = listActivityLogs(teacher.id, 8);
+      const [documents, papers, activities] = await Promise.all([
+        listDocuments(teacher.id),
+        listQuestionPapers(teacher.id),
+        listActivityLogs(teacher.id, 8),
+      ]);
 
       const approvedCount = papers.filter((p) => p.status === "Approved").length;
       const processedDocs = documents.filter((d) => d.status === "Processed").length;
