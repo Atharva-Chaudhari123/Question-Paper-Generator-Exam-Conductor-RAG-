@@ -16,6 +16,12 @@ import {
   Wand2,
   X,
 } from "lucide-react";
+import {
+  detectClientFileType,
+  extractTextClientSide,
+  readApiError,
+  VERCEL_SAFE_UPLOAD_BYTES,
+} from "@/lib/client-extract";
 import { DocumentStatusBadge } from "@/components/StatusBadges";
 import { RetrievedChunk, StudyDocument } from "@/lib/types";
 
@@ -138,7 +144,16 @@ export default function StudyMaterialsPage() {
     try {
       const formData = new FormData();
       if (uploadMode === "file" && selectedFile) {
-        formData.append("file", selectedFile);
+        if (selectedFile.size > VERCEL_SAFE_UPLOAD_BYTES) {
+          const clientExtracted = await extractTextClientSide(selectedFile);
+          const detectedType = detectClientFileType(selectedFile) || "PDF";
+          formData.append("rawText", clientExtracted);
+          formData.append("originalFileName", selectedFile.name);
+          formData.append("originalFileSize", String(selectedFile.size));
+          formData.append("originalFileType", detectedType);
+        } else {
+          formData.append("file", selectedFile);
+        }
       } else {
         formData.append("rawText", rawText.trim());
       }
@@ -154,11 +169,11 @@ export default function StudyMaterialsPage() {
         method: "POST",
         body: formData,
       });
-      const data = await res.json();
 
       if (!res.ok) {
-        setUploadError(data.error || "Upload failed.");
+        setUploadError(await readApiError(res, "Upload failed."));
       } else {
+        const data = await res.json();
         setUploadSuccess(
           `"${data.document.title}" processed into ${data.document.chunkCount} chunks (${data.document.embeddedChunkCount || 0} vector embeddings).`
         );
@@ -169,8 +184,12 @@ export default function StudyMaterialsPage() {
         if (fileInputRef.current) fileInputRef.current.value = "";
       }
       await loadDocuments();
-    } catch {
-      setUploadError("Network error while uploading study material.");
+    } catch (err) {
+      setUploadError(
+        err instanceof Error
+          ? err.message
+          : "Network error while uploading study material."
+      );
     } finally {
       setUploading(false);
     }

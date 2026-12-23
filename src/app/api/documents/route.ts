@@ -34,6 +34,13 @@ export async function POST(req: NextRequest) {
       const formData = await req.formData();
       const file = formData.get("file");
       const rawText = String(formData.get("rawText") || "").trim();
+      const originalFileName = String(formData.get("originalFileName") || "").trim();
+      const originalFileSize = Number(formData.get("originalFileSize") || 0);
+      const originalFileType = String(formData.get("originalFileType") || "").trim() as
+        | "PDF"
+        | "DOCX"
+        | "TXT"
+        | "";
       const titleInput = String(formData.get("title") || "").trim();
       const subject = String(formData.get("subject") || "General Subject").trim();
       const academicLevel = String(
@@ -61,10 +68,17 @@ export async function POST(req: NextRequest) {
         fileSize = file.size;
         buffer = Buffer.from(await file.arrayBuffer());
       } else if (rawText.length >= 20) {
-        fileType = "TXT";
-        fileName = `${(titleInput || subject || "Syllabus_Notes").replace(/[^a-zA-Z0-9_-]+/g, "_")}.txt`;
+        fileType =
+          originalFileType === "PDF" ||
+          originalFileType === "DOCX" ||
+          originalFileType === "TXT"
+            ? originalFileType
+            : "TXT";
+        fileName =
+          originalFileName ||
+          `${(titleInput || subject || "Syllabus_Notes").replace(/[^a-zA-Z0-9_-]+/g, "_")}.txt`;
         buffer = Buffer.from(rawText, "utf-8");
-        fileSize = buffer.byteLength;
+        fileSize = originalFileSize > 0 ? originalFileSize : buffer.byteLength;
       } else {
         return NextResponse.json(
           {
@@ -113,7 +127,13 @@ export async function POST(req: NextRequest) {
       );
 
       try {
-        const extractedText = await extractTextFromBuffer(buffer, fileType);
+        const extractedText =
+          file instanceof File
+            ? await extractTextFromBuffer(buffer, fileType)
+            : rawText
+                .replace(/\r\n/g, "\n")
+                .replace(/\n{3,}/g, "\n\n")
+                .trim();
         const chunks = await chunkAndEmbedText(extractedText);
 
         const detectedUnits = Array.from(

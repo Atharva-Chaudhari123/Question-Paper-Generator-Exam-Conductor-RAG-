@@ -73,7 +73,10 @@ export async function verifyGeminiApiKey(
   }
 }
 
-export async function embedTexts(texts: string[]): Promise<(number[] | null)[]> {
+export async function embedTexts(
+  texts: string[],
+  options?: { maxWaitMs?: number }
+): Promise<(number[] | null)[]> {
   const client = getGeminiClient();
   if (!client || texts.length === 0) {
     return texts.map(() => null);
@@ -81,14 +84,16 @@ export async function embedTexts(texts: string[]): Promise<(number[] | null)[]> 
 
   const model = getGeminiEmbeddingModel();
   const results: (number[] | null)[] = new Array(texts.length).fill(null);
-  // Batch chunks per single embedContent request to stay well within Free Tier RPM & TPM limits
-  const batchSize = 35;
+  // Batch chunks per single embedContent request (Gemini supports up to 100 per batch)
+  const batchSize = 80;
+  const maxWaitMs = options?.maxWaitMs ?? 65000;
+  const startedAt = Date.now();
 
   for (let start = 0; start < texts.length; start += batchSize) {
     const batch = texts.slice(start, start + batchSize).map((t) => t.slice(0, 6000));
     let attempts = 0;
 
-    while (attempts < 4) {
+    while (attempts < 3) {
       attempts++;
       try {
         const response = await client.models.embedContent({
@@ -106,12 +111,17 @@ export async function embedTexts(texts: string[]): Promise<(number[] | null)[]> 
         const msg = err instanceof Error ? err.message : String(err);
         const isRateLimit = msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED");
         console.warn(`[Gemini Batch Embedding Attempt ${attempts}]`, msg.slice(0, 220));
-        if (isRateLimit && attempts < 4) {
+        if (isRateLimit && attempts < 3) {
           const delayMatch = msg.match(/retry in\s+(\d+(?:\.\d+)?)s/i);
-          const waitMs = delayMatch
-            ? Math.min(65000, Math.ceil(Number(delayMatch[1]) * 1000) + 1500)
-            : 20000;
-          await new Promise((r) => setTimeout(r, waitMs));
+          const requestedWaitMs = delayMatch
+            ? Math.ceil(Number(delayMatch[1]) * 1000) + 1200
+            : 15000;
+          const elapsed = Date.now() - startedAt;
+          if (elapsed + requestedWaitMs > maxWaitMs) {
+            // Stop waiting so Vercel/API request finishes cleanly with remaining chunks ready for Sync
+            return results;
+          }
+          await new Promise((r) => setTimeout(r, requestedWaitMs));
           continue;
         }
         break;

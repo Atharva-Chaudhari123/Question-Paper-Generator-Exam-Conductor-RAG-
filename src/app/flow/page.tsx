@@ -6,10 +6,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  ArrowRight,
   CheckCircle2,
+  ExternalLink,
   KeyRound,
   LayoutDashboard,
   Loader2,
+  Sparkles,
   X,
 } from "lucide-react";
 import { FlowStepBlueprint } from "@/components/flow/FlowStepBlueprint";
@@ -46,7 +49,8 @@ export default function QuestionPaperFlowPage() {
   const [materialSummary, setMaterialSummary] = useState<string | null>(null);
   const [blueprintSummary, setBlueprintSummary] = useState<string | null>(null);
 
-  // Quick Gemini API Key modal inside flow
+  // Quick Gemini API Key modal & upfront gate inside flow
+  const [keyGateSkipped, setKeyGateSkipped] = useState(false);
   const [keyModalOpen, setKeyModalOpen] = useState(false);
   const [apiKeyInput, setApiKeyInput] = useState("");
   const [savingKey, setSavingKey] = useState(false);
@@ -195,14 +199,97 @@ export default function QuestionPaperFlowPage() {
 
       {/* Main Centered Floating Canvas */}
       <main className="relative z-10 flex flex-1 items-center justify-center px-4 py-4 sm:px-6">
-        {step === 1 && (
+        {teacher?.activeAiSource === "local-fallback" && !keyGateSkipped ? (
+          <div className="mx-auto w-full max-w-lg animate-in fade-in duration-300">
+            <div className="mb-6 flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#1769F5]/25 text-blue-300 ring-1 ring-[#1769F5]/40">
+                <KeyRound className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-blue-300">
+                  Before We Begin · AI Engine
+                </p>
+                <h2 className="text-xl font-bold text-white sm:text-2xl">
+                  Connect your Gemini API key
+                </h2>
+              </div>
+            </div>
+
+            <div className="space-y-4 rounded-2xl border border-white/15 bg-white/8 p-6 backdrop-blur-xl shadow-2xl">
+              <p className="text-xs leading-relaxed text-blue-100/90">
+                Your personal Google Gemini API key powers PDF vector indexing
+                and AI question generation. It is saved privately to your
+                account only.
+              </p>
+
+              {keyError && (
+                <div className="rounded-xl border border-rose-400/40 bg-rose-500/15 px-3.5 py-2.5 text-xs text-rose-200">
+                  {keyError}
+                </div>
+              )}
+
+              <form onSubmit={handleSaveGeminiKey} className="space-y-3">
+                <input
+                  type="password"
+                  required
+                  value={apiKeyInput}
+                  onChange={(e) => setApiKeyInput(e.target.value)}
+                  placeholder="Paste your Gemini API key (AIzaSy...)"
+                  className="w-full rounded-xl border border-white/15 bg-[#04102b]/80 px-3.5 py-2.5 text-sm text-white placeholder:text-blue-200/40 focus:border-[#1769F5] focus:outline-none"
+                />
+
+                <div className="flex items-center justify-between text-xs">
+                  <a
+                    href="https://aistudio.google.com/apikey"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 font-semibold text-blue-300 hover:text-white"
+                  >
+                    Get free Gemini API key <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setKeyGateSkipped(true)}
+                    className="text-xs font-medium text-blue-200/70 hover:text-white"
+                  >
+                    Skip for now (basic mode)
+                  </button>
+
+                  <button
+                    type="submit"
+                    disabled={savingKey || !apiKeyInput.trim()}
+                    className="inline-flex items-center gap-2 rounded-xl bg-[#1769F5] px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-[#1769F5]/30 transition hover:bg-blue-500 disabled:opacity-50"
+                  >
+                    {savingKey ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Verifying...
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="h-4 w-4" />
+                        Verify &amp; Continue
+                        <ArrowRight className="h-4 w-4" />
+                      </>
+                    )}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        ) : step === 1 ? (
           <FlowStepMaterials
             documents={documents}
+            hasGeminiKey={teacher?.activeAiSource !== "local-fallback"}
+            onRequestGeminiKey={() => setKeyModalOpen(true)}
             onRefreshDocuments={refreshDocuments}
             onSubStepSummary={(s) => setMaterialSummary(s)}
             onNext={() => setStep(2)}
           />
-        )}
+        ) : null}
 
         {step === 2 && (
           <FlowStepBlueprint

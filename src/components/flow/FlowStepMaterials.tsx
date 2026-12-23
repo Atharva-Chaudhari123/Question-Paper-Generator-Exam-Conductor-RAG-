@@ -7,6 +7,7 @@ import {
   Eye,
   FileText,
   FileUp,
+  KeyRound,
   Layers,
   Loader2,
   Plus,
@@ -15,6 +16,12 @@ import {
   Type,
   X,
 } from "lucide-react";
+import {
+  detectClientFileType,
+  extractTextClientSide,
+  readApiError,
+  VERCEL_SAFE_UPLOAD_BYTES,
+} from "@/lib/client-extract";
 import { StudyDocument } from "@/lib/types";
 
 interface ChunkPreview {
@@ -28,6 +35,8 @@ interface ChunkPreview {
 
 interface FlowStepMaterialsProps {
   documents: StudyDocument[];
+  hasGeminiKey?: boolean;
+  onRequestGeminiKey?: () => void;
   onRefreshDocuments: () => Promise<StudyDocument[]>;
   onNext: () => void;
   onSubStepSummary?: (summary: string | null) => void;
@@ -35,6 +44,8 @@ interface FlowStepMaterialsProps {
 
 export function FlowStepMaterials({
   documents,
+  hasGeminiKey = true,
+  onRequestGeminiKey,
   onRefreshDocuments,
   onNext,
   onSubStepSummary,
@@ -114,7 +125,19 @@ export function FlowStepMaterials({
     try {
       const formData = new FormData();
       if (uploadMode === "file" && selectedFile) {
-        formData.append("file", selectedFile);
+        if (selectedFile.size > VERCEL_SAFE_UPLOAD_BYTES) {
+          setProcessStage(
+            "Large file detected — extracting PDF/DOCX text cleanly in browser..."
+          );
+          const clientExtracted = await extractTextClientSide(selectedFile);
+          const detectedType = detectClientFileType(selectedFile) || "PDF";
+          formData.append("rawText", clientExtracted);
+          formData.append("originalFileName", selectedFile.name);
+          formData.append("originalFileSize", String(selectedFile.size));
+          formData.append("originalFileType", detectedType);
+        } else {
+          formData.append("file", selectedFile);
+        }
       } else {
         formData.append("rawText", rawText.trim());
       }
@@ -129,12 +152,16 @@ export function FlowStepMaterials({
         method: "POST",
         body: formData,
       });
-      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data.error || "Failed to process study material.");
+        const errMessage = await readApiError(
+          res,
+          "Failed to process study material."
+        );
+        setError(errMessage);
         setSubStep("details");
         return;
       }
+      const data = await res.json().catch(() => ({}));
 
       setLastUploadedTitle(data.document?.title || title.trim());
       onSubStepSummary?.(subject.trim());
@@ -144,8 +171,12 @@ export function FlowStepMaterials({
       setTitle("");
       if (fileInputRef.current) fileInputRef.current.value = "";
       setSubStep("library");
-    } catch {
-      setError("Network error while processing document.");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Network error while processing document."
+      );
       setSubStep("details");
     } finally {
       clearTimeout(t1);
@@ -341,6 +372,21 @@ export function FlowStepMaterials({
           onSubmit={handleProcessUpload}
           className="space-y-4 rounded-2xl border border-white/15 bg-white/8 p-6 backdrop-blur-xl shadow-2xl"
         >
+          {!hasGeminiKey && onRequestGeminiKey && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/40 bg-amber-500/15 px-3.5 py-2.5 text-xs text-amber-100">
+              <span>
+                Add your <strong>Gemini API key</strong> to create vector embeddings.
+              </span>
+              <button
+                type="button"
+                onClick={onRequestGeminiKey}
+                className="inline-flex items-center gap-1 rounded-lg bg-amber-400 px-2.5 py-1 text-[11px] font-bold text-[#09245E] hover:bg-amber-300"
+              >
+                <KeyRound className="h-3 w-3" /> Add Gemini Key
+              </button>
+            </div>
+          )}
+
           {error && (
             <div className="rounded-xl border border-rose-400/40 bg-rose-500/15 px-3.5 py-2.5 text-xs text-rose-200">
               {error}

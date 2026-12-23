@@ -106,7 +106,7 @@ export async function chunkAndEmbedText(
   const finalChunks = rawChunks.filter((c) => c.trim().length > 20);
   const embeddings =
     !opts?.skipEmbeddings && hasGeminiKey()
-      ? await embedTexts(finalChunks)
+      ? await embedTexts(finalChunks, { maxWaitMs: 12000 })
       : finalChunks.map(() => null);
 
   let runningUnit: string | null = null;
