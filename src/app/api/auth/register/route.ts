@@ -7,7 +7,12 @@ import {
   normalizeEmail,
 } from "@/lib/auth";
 import { mapTeacherRow } from "@/lib/auth-context";
-import { execute, queryOne } from "@/lib/db";
+import {
+  execute,
+  isMissingDbConfigError,
+  isTransientDbError,
+  queryOne,
+} from "@/lib/db";
 import { logActivity } from "@/lib/repositories";
 import { seedDatabaseIfEmpty } from "@/lib/seed";
 
@@ -125,6 +130,31 @@ export async function POST(req: NextRequest) {
     return res;
   } catch (error) {
     console.error("[POST /api/auth/register]", error);
+    const pgCode = (error as { code?: string })?.code;
+    if (pgCode === "23505") {
+      return NextResponse.json(
+        { error: "An account with this email address already exists." },
+        { status: 409 }
+      );
+    }
+    if (isMissingDbConfigError(error)) {
+      return NextResponse.json(
+        {
+          error:
+            "Server database is not configured (DATABASE_URL missing in environment variables).",
+        },
+        { status: 500 }
+      );
+    }
+    if (isTransientDbError(error)) {
+      return NextResponse.json(
+        {
+          error:
+            "Database connection timed out or is waking up. Please wait a moment and try again.",
+        },
+        { status: 503 }
+      );
+    }
     return NextResponse.json(
       { error: "Failed to register account. Please try again." },
       { status: 500 }

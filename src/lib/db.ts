@@ -27,7 +27,12 @@ function getClient(): NeonQueryFunction<false, false> {
   return globalThis.__qpgNeonClient;
 }
 
-function isTransientDbError(error: unknown): boolean {
+export function isMissingDbConfigError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : String(error);
+  return /DATABASE_URL is not configured/i.test(msg);
+}
+
+export function isTransientDbError(error: unknown): boolean {
   const err = error as {
     message?: string;
     code?: string;
@@ -46,12 +51,12 @@ function isTransientDbError(error: unknown): boolean {
     .filter(Boolean)
     .join(" ");
 
-  return /ENOTFOUND|EAI_AGAIN|ECONNRESET|ETIMEDOUT|ECONNREFUSED|UND_ERR_CONNECT_TIMEOUT|fetch failed/i.test(
+  return /ENOTFOUND|EAI_AGAIN|ECONNRESET|ETIMEDOUT|ECONNREFUSED|UND_ERR_CONNECT_TIMEOUT|fetch failed|502|503|504|temporarily unavailable|socket hang up/i.test(
     combined
   );
 }
 
-async function withDbRetry<T>(fn: () => Promise<T>, maxAttempts = 3): Promise<T> {
+async function withDbRetry<T>(fn: () => Promise<T>, maxAttempts = 4): Promise<T> {
   let lastError: unknown;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
@@ -61,7 +66,7 @@ async function withDbRetry<T>(fn: () => Promise<T>, maxAttempts = 3): Promise<T>
       if (!isTransientDbError(error) || attempt === maxAttempts) {
         throw error;
       }
-      await new Promise((resolve) => setTimeout(resolve, attempt * 350));
+      await new Promise((resolve) => setTimeout(resolve, attempt * 400));
     }
   }
   throw lastError;
@@ -70,8 +75,17 @@ async function withDbRetry<T>(fn: () => Promise<T>, maxAttempts = 3): Promise<T>
 async function initSchema(): Promise<void> {
   const sql = getClient();
 
-  await sql.query(`
-    CREATE TABLE IF NOT EXISTS teachers (
+  // Fast path when schema is already initialized (1 HTTP call instead of 15 DDL calls)
+  const check = (await sql.query(
+    `SELECT to_regclass('public.teachers') AS t,
+            to_regclass('public.password_reset_tokens') AS prt`
+  )) as Array<{ t?: string | null; prt?: string | null }>;
+  if (check[0]?.t && check[0]?.prt) {
+    return;
+  }
+
+  const ddl = [
+    `CREATE TABLE IF NOT EXISTS teachers (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
       email TEXT NOT NULL,
@@ -84,15 +98,9 @@ async function initSchema(): Promise<void> {
       password_hash TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
-    )
-  `);
-
-  await sql.query(`
-    ALTER TABLE teachers ADD COLUMN IF NOT EXISTS gemini_api_key TEXT
-  `);
-
-  await sql.query(`
-    CREATE TABLE IF NOT EXISTS documents (
+    )`,
+    `ALTER TABLE teachers ADD COLUMN IF NOT EXISTS gemini_api_key TEXT`,
+    `CREATE TABLE IF NOT EXISTS documents (
       id TEXT PRIMARY KEY,
       teacher_id TEXT NOT NULL REFERENCES teachers(id) ON DELETE CASCADE,
       title TEXT NOT NULL,
@@ -109,11 +117,8 @@ async function initSchema(): Promise<void> {
       error_message TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
-    )
-  `);
-
-  await sql.query(`
-    CREATE TABLE IF NOT EXISTS document_chunks (
+    )`,
+    `CREATE TABLE IF NOT EXISTS document_chunks (
       id TEXT PRIMARY KEY,
       document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
       teacher_id TEXT NOT NULL,
@@ -123,11 +128,8 @@ async function initSchema(): Promise<void> {
       token_count INTEGER NOT NULL,
       embedding_json TEXT,
       keywords_json TEXT NOT NULL
-    )
-  `);
-
-  await sql.query(`
-    CREATE TABLE IF NOT EXISTS question_papers (
+    )`,
+    `CREATE TABLE IF NOT EXISTS question_papers (
       id TEXT PRIMARY KEY,
       teacher_id TEXT NOT NULL REFERENCES teachers(id) ON DELETE CASCADE,
       title TEXT NOT NULL,
@@ -143,11 +145,8 @@ async function initSchema(): Promise<void> {
       validation_json TEXT NOT NULL,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
-    )
-  `);
-
-  await sql.query(`
-    CREATE TABLE IF NOT EXISTS chat_messages (
+    )`,
+    `CREATE TABLE IF NOT EXISTS chat_messages (
       id TEXT PRIMARY KEY,
       paper_id TEXT NOT NULL REFERENCES question_papers(id) ON DELETE CASCADE,
       teacher_id TEXT NOT NULL,
@@ -155,11 +154,8 @@ async function initSchema(): Promise<void> {
       content TEXT NOT NULL,
       applied_summary TEXT,
       created_at TEXT NOT NULL
-    )
-  `);
-
-  await sql.query(`
-    CREATE TABLE IF NOT EXISTS activity_logs (
+    )`,
+    `CREATE TABLE IF NOT EXISTS activity_logs (
       id TEXT PRIMARY KEY,
       teacher_id TEXT NOT NULL,
       action TEXT NOT NULL,
@@ -167,41 +163,25 @@ async function initSchema(): Promise<void> {
       entity_id TEXT NOT NULL,
       summary TEXT NOT NULL,
       created_at TEXT NOT NULL
-    )
-  `);
-
-  await sql.query(`
-    CREATE TABLE IF NOT EXISTS password_reset_tokens (
+    )`,
+    `CREATE TABLE IF NOT EXISTS password_reset_tokens (
       id TEXT PRIMARY KEY,
       teacher_id TEXT NOT NULL REFERENCES teachers(id) ON DELETE CASCADE,
       token_hash TEXT NOT NULL,
       expires_at TEXT NOT NULL,
       used_at TEXT,
       created_at TEXT NOT NULL
-    )
-  `);
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS idx_teachers_email_lower ON teachers (LOWER(email))`,
+    `CREATE INDEX IF NOT EXISTS idx_reset_tokens_hash ON password_reset_tokens(token_hash)`,
+    `CREATE INDEX IF NOT EXISTS idx_docs_teacher ON documents(teacher_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_chunks_doc ON document_chunks(document_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_papers_teacher ON question_papers(teacher_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_chat_paper ON chat_messages(paper_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_activity_teacher ON activity_logs(teacher_id)`,
+  ];
 
-  await sql.query(
-    `CREATE UNIQUE INDEX IF NOT EXISTS idx_teachers_email_lower ON teachers (LOWER(email))`
-  );
-  await sql.query(
-    `CREATE INDEX IF NOT EXISTS idx_reset_tokens_hash ON password_reset_tokens(token_hash)`
-  );
-  await sql.query(
-    `CREATE INDEX IF NOT EXISTS idx_docs_teacher ON documents(teacher_id)`
-  );
-  await sql.query(
-    `CREATE INDEX IF NOT EXISTS idx_chunks_doc ON document_chunks(document_id)`
-  );
-  await sql.query(
-    `CREATE INDEX IF NOT EXISTS idx_papers_teacher ON question_papers(teacher_id)`
-  );
-  await sql.query(
-    `CREATE INDEX IF NOT EXISTS idx_chat_paper ON chat_messages(paper_id)`
-  );
-  await sql.query(
-    `CREATE INDEX IF NOT EXISTS idx_activity_teacher ON activity_logs(teacher_id)`
-  );
+  await sql.transaction((txn) => ddl.map((stmt) => txn.query(stmt)));
 }
 
 export async function ensureDbReady(): Promise<void> {
