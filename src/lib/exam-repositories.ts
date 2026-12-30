@@ -1977,3 +1977,114 @@ export async function saveAttemptEvaluation(params: {
     examStatus: nextExamStatus,
   };
 }
+
+// ============================================================
+// Phase 4: Results Analytics & Result Publication
+// ============================================================
+
+export async function getExamResultsAnalytics(
+  teacherId: string,
+  examId: string
+): Promise<{
+  exam: ExaminationRecord;
+  snapshot: ExamQuestionSnapshot | null;
+  results: Array<
+    ExamAttemptRecord & {
+      percentage: number;
+    }
+  >;
+  analytics: {
+    totalSubmitted: number;
+    evaluatedCount: number;
+    pendingCount: number;
+    highestScore: number | null;
+    lowestScore: number | null;
+    averageScore: number | null;
+    averagePercentage: number | null;
+  };
+} | null> {
+  const data = await listExamSubmissions(teacherId, examId);
+  if (!data) return null;
+
+  const submitted = data.attempts.filter((a) =>
+    ["Submitted", "Auto-Submitted", "Terminated"].includes(a.status)
+  );
+
+  const maxMarks = Math.max(1, data.exam.maxMarks);
+  const results = submitted.map((a) => ({
+    ...a,
+    percentage: Number(((a.totalScore / maxMarks) * 100).toFixed(2)),
+  }));
+
+  const evaluated = results.filter((r) => r.evaluationStatus === "Evaluated");
+  const scores = evaluated.map((r) => r.totalScore);
+
+  const highestScore = scores.length > 0 ? Math.max(...scores) : null;
+  const lowestScore = scores.length > 0 ? Math.min(...scores) : null;
+  const averageScore =
+    scores.length > 0
+      ? Number((scores.reduce((s, x) => s + x, 0) / scores.length).toFixed(2))
+      : null;
+  const averagePercentage =
+    averageScore !== null
+      ? Number(((averageScore / maxMarks) * 100).toFixed(2))
+      : null;
+
+  return {
+    exam: data.exam,
+    snapshot: data.snapshot,
+    results,
+    analytics: {
+      totalSubmitted: results.length,
+      evaluatedCount: evaluated.length,
+      pendingCount: results.length - evaluated.length,
+      highestScore,
+      lowestScore,
+      averageScore,
+      averagePercentage,
+    },
+  };
+}
+
+export async function publishExamResults(params: {
+  teacherId: string;
+  examId: string;
+  allowPartial?: boolean;
+}): Promise<ExaminationRecord | null> {
+  const data = await getExamResultsAnalytics(params.teacherId, params.examId);
+  if (!data) return null;
+
+  if (data.exam.status === "Cancelled" || data.exam.status === "Draft") {
+    throw new Error("Cannot publish results for a Draft or Cancelled examination.");
+  }
+
+  if (data.analytics.totalSubmitted === 0) {
+    throw new Error("Cannot publish results before at least one student submission exists.");
+  }
+
+  if (data.analytics.pendingCount > 0 && !params.allowPartial) {
+    throw new Error(
+      `${data.analytics.pendingCount} answer sheet(s) are still pending final evaluation. Complete evaluation first or confirm partial publication.`
+    );
+  }
+
+  const nowIso = new Date().toISOString();
+  await execute(
+    `UPDATE examinations
+     SET status = 'Results Published',
+         results_published_at = COALESCE(results_published_at, $1),
+         updated_at = $1
+     WHERE id = $2 AND teacher_id = $3`,
+    [nowIso, data.exam.id, params.teacherId]
+  );
+
+  await logActivity({
+    teacherId: params.teacherId,
+    action: "exam_results_published",
+    entityType: "exam",
+    entityId: data.exam.id,
+    summary: `Published results for "${data.exam.title}" (${data.analytics.evaluatedCount}/${data.analytics.totalSubmitted} evaluated)`,
+  });
+
+  return getExaminationById(params.teacherId, data.exam.id);
+}

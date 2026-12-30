@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   Ban,
+  BarChart3,
   CalendarClock,
   Check,
   CheckCircle2,
@@ -182,6 +183,14 @@ export default function ExamDetailsPage({
           >
             <ClipboardCheck className="h-4 w-4 text-[#1769F5]" />
             Submissions ({exam.submittedCount || 0})
+          </Link>
+
+          <Link
+            href={`/exams/${exam.id}/results`}
+            className="inline-flex items-center gap-1.5 rounded-2xl bg-[#1769F5] px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-blue-700"
+          >
+            <BarChart3 className="h-4 w-4" />
+            Results &amp; Export
           </Link>
 
           {exam.status === "Draft" && (

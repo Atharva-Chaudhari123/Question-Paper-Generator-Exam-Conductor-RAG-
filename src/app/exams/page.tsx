@@ -269,6 +269,12 @@ export default function ExaminationsPage() {
                   >
                     Submissions ({exam.submittedCount || 0})
                   </Link>
+                  <Link
+                    href={`/exams/${exam.id}/results`}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-100"
+                  >
+                    Results
+                  </Link>
 
                   {exam.status !== "Draft" && exam.status !== "Cancelled" && (
                     <button

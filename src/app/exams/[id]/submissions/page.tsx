@@ -174,12 +174,20 @@ export default function ExamSubmissionsPage({
           </p>
         </div>
 
-        <Link
-          href={`/exams/${id}/monitor`}
-          className="inline-flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-[#09245E] hover:bg-slate-50"
-        >
-          Live Monitor
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href={`/exams/${id}/monitor`}
+            className="inline-flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-[#09245E] hover:bg-slate-50"
+          >
+            Live Monitor
+          </Link>
+          <Link
+            href={`/exams/${id}/results`}
+            className="inline-flex items-center gap-1.5 rounded-2xl bg-[#1769F5] px-4 py-2 text-xs font-bold text-white hover:bg-blue-700"
+          >
+            Results &amp; Export
+          </Link>
+        </div>
       </div>
 
       {/* KPI Summary */}

@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   ClipboardCheck,
+  FileDown,
   Loader2,
   Save,
   ShieldCheck,
@@ -248,6 +249,16 @@ export default function AnswerSheetEvaluationPage({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <a
+            href={`/api/exams/${id}/submissions/${attemptId}/report`}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-[#09245E] hover:bg-slate-50"
+          >
+            <FileDown className="h-3.5 w-3.5" />
+            PDF Report
+          </a>
+
           <button
             type="button"
             disabled={Boolean(savingMode)}
