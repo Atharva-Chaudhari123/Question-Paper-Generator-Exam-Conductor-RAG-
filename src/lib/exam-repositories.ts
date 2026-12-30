@@ -1592,3 +1592,388 @@ export async function applyTeacherAttemptIntervention(params: {
 
   return getExamAttemptById(attempt.id);
 }
+
+// ============================================================
+// Phase 3: Answer Sheet Management & Teacher Evaluation
+// ============================================================
+
+export async function listExamSubmissions(
+  teacherId: string,
+  examId: string
+): Promise<{
+  exam: ExaminationRecord;
+  snapshot: ExamQuestionSnapshot | null;
+  attempts: ExamAttemptRecord[];
+  summary: {
+    totalAttempts: number;
+    submittedCount: number;
+    pendingEvaluation: number;
+    inProgressEvaluation: number;
+    evaluatedCount: number;
+    averageScore: number | null;
+  };
+} | null> {
+  const state = await listExamMonitoringState(teacherId, examId);
+  if (!state) return null;
+
+  const snapshot = await getExamSnapshot(state.exam.id);
+  const submittedAttempts = state.attempts.filter((a) =>
+    ["Submitted", "Auto-Submitted", "Terminated"].includes(a.status)
+  );
+
+  const pendingEvaluation = submittedAttempts.filter(
+    (a) => a.evaluationStatus === "Pending"
+  ).length;
+  const inProgressEvaluation = submittedAttempts.filter(
+    (a) => a.evaluationStatus === "In Progress"
+  ).length;
+  const evaluatedAttempts = submittedAttempts.filter(
+    (a) => a.evaluationStatus === "Evaluated"
+  );
+
+  const averageScore =
+    evaluatedAttempts.length > 0
+      ? Number(
+          (
+            evaluatedAttempts.reduce((sum, a) => sum + a.totalScore, 0) /
+            evaluatedAttempts.length
+          ).toFixed(2)
+        )
+      : null;
+
+  return {
+    exam: state.exam,
+    snapshot,
+    attempts: state.attempts,
+    summary: {
+      totalAttempts: state.attempts.length,
+      submittedCount: submittedAttempts.length,
+      pendingEvaluation,
+      inProgressEvaluation,
+      evaluatedCount: evaluatedAttempts.length,
+      averageScore,
+    },
+  };
+}
+
+export async function getAttemptAnswerSheetForTeacher(
+  teacherId: string,
+  examId: string,
+  attemptId: string
+): Promise<{
+  exam: ExaminationRecord;
+  snapshot: ExamQuestionSnapshot;
+  attempt: ExamAttemptRecord;
+  responses: ExamResponseRecord[];
+  events: ExamEventRecord[];
+} | null> {
+  const exam = await getExaminationById(teacherId, examId);
+  if (!exam) return null;
+
+  const snapshot = await getExamSnapshot(exam.id);
+  if (!snapshot) return null;
+
+  const rawAttempt = await getExamAttemptById(attemptId);
+  if (!rawAttempt || rawAttempt.examId !== exam.id) return null;
+
+  const attempt = await enforceTimerOrAutoSubmit(rawAttempt);
+  const responses = await listAttemptResponses(attempt.id);
+
+  const eventRows = await query<Record<string, unknown>>(
+    `SELECT * FROM exam_events WHERE attempt_id = $1 AND exam_id = $2 ORDER BY created_at DESC`,
+    [attempt.id, exam.id]
+  );
+
+  return {
+    exam,
+    snapshot,
+    attempt,
+    responses,
+    events: eventRows.map(mapEventRow),
+  };
+}
+
+export async function saveAttemptEvaluation(params: {
+  teacherId: string;
+  examId: string;
+  attemptId: string;
+  grades: Array<{
+    questionId: string;
+    awardedMarks: number | null;
+    teacherFeedback?: string | null;
+  }>;
+  finalizeEvaluation?: boolean;
+}): Promise<{
+  attempt: ExamAttemptRecord;
+  responses: ExamResponseRecord[];
+  examStatus: ExamStatus;
+} | null> {
+  const exam = await getExaminationById(params.teacherId, params.examId);
+  if (!exam) return null;
+
+  const snapshot = await getExamSnapshot(exam.id);
+  if (!snapshot) return null;
+
+  const attempt = await getExamAttemptById(params.attemptId);
+  if (!attempt || attempt.examId !== exam.id) return null;
+
+  if (
+    attempt.status !== "Submitted" &&
+    attempt.status !== "Auto-Submitted" &&
+    attempt.status !== "Terminated"
+  ) {
+    throw new Error(
+      "Cannot evaluate an attempt before it is submitted or closed."
+    );
+  }
+
+  const allQuestions = flattenSnapshotQuestions(snapshot.sections);
+  const questionMap = new Map(allQuestions.map((q) => [q.id, q]));
+  const existingResponses = await listAttemptResponses(attempt.id);
+  const existingByQ = new Map(existingResponses.map((r) => [r.questionId, r]));
+
+  const nowIso = new Date().toISOString();
+  const statements: Array<{ text: string; params?: unknown[] }> = [];
+
+  // Track merged grades in memory to compute accurate totals & validate finalization
+  const mergedGrades = new Map<
+    string,
+    { awardedMarks: number | null; teacherFeedback: string | null }
+  >();
+
+  for (const r of existingResponses) {
+    mergedGrades.set(r.questionId, {
+      awardedMarks: r.awardedMarks,
+      teacherFeedback: r.teacherFeedback,
+    });
+  }
+
+  for (const item of params.grades) {
+    const q = questionMap.get(item.questionId);
+    if (!q) continue;
+
+    if (q.type === "MCQ") {
+      // Preserve automated MCQ score; allow optional feedback note
+      const prev = existingByQ.get(q.id);
+      const mcqMarks =
+        prev?.autoMcqMarks ??
+        prev?.awardedMarks ??
+        (prev?.selectedOption && isMcqChoiceCorrect(prev.selectedOption, q)
+          ? q.marks
+          : prev?.selectedOption && exam.negativeMarkingRatio > 0
+            ? -Number((q.marks * exam.negativeMarkingRatio).toFixed(2))
+            : 0);
+
+      const feedback =
+        item.teacherFeedback !== undefined
+          ? item.teacherFeedback?.trim() || null
+          : prev?.teacherFeedback ?? null;
+
+      mergedGrades.set(q.id, {
+        awardedMarks: mcqMarks,
+        teacherFeedback: feedback,
+      });
+
+      const respId = prev?.id || `resp-${crypto.randomUUID().slice(0, 10)}`;
+      statements.push({
+        text: `INSERT INTO exam_responses (
+          id, attempt_id, exam_id, question_id, question_type,
+          selected_option, written_answer, max_marks, auto_mcq_marks, awarded_marks, teacher_feedback, updated_at
+        ) VALUES ($1, $2, $3, $4, $5, $6, NULL, $7, $8, $8, $9, $10)
+        ON CONFLICT (attempt_id, question_id)
+        DO UPDATE SET
+          teacher_feedback = EXCLUDED.teacher_feedback,
+          updated_at = EXCLUDED.updated_at`,
+        params: [
+          respId,
+          attempt.id,
+          exam.id,
+          q.id,
+          q.type,
+          prev?.selectedOption ?? null,
+          q.marks,
+          mcqMarks,
+          feedback,
+          nowIso,
+        ],
+      });
+      continue;
+    }
+
+    let numericMarks: number | null = null;
+    if (
+      item.awardedMarks !== null &&
+      item.awardedMarks !== undefined &&
+      !Number.isNaN(Number(item.awardedMarks))
+    ) {
+      numericMarks = Number(Number(item.awardedMarks).toFixed(2));
+      if (numericMarks < 0 || numericMarks > q.marks) {
+        throw new Error(
+          `Marks for Question ${q.questionNumber} must be between 0 and ${q.marks}.`
+        );
+      }
+    }
+
+    const prev = existingByQ.get(q.id);
+    const feedback =
+      item.teacherFeedback !== undefined
+        ? item.teacherFeedback?.trim() || null
+        : prev?.teacherFeedback ?? null;
+
+    mergedGrades.set(q.id, {
+      awardedMarks: numericMarks,
+      teacherFeedback: feedback,
+    });
+
+    const respId = prev?.id || `resp-${crypto.randomUUID().slice(0, 10)}`;
+    statements.push({
+      text: `INSERT INTO exam_responses (
+        id, attempt_id, exam_id, question_id, question_type,
+        selected_option, written_answer, max_marks, auto_mcq_marks, awarded_marks, teacher_feedback, updated_at
+      ) VALUES ($1, $2, $3, $4, $5, NULL, $6, $7, NULL, $8, $9, $10)
+      ON CONFLICT (attempt_id, question_id)
+      DO UPDATE SET
+        awarded_marks = EXCLUDED.awarded_marks,
+        teacher_feedback = EXCLUDED.teacher_feedback,
+        updated_at = EXCLUDED.updated_at`,
+      params: [
+        respId,
+        attempt.id,
+        exam.id,
+        q.id,
+        q.type,
+        prev?.writtenAnswer ?? null,
+        q.marks,
+        numericMarks,
+        feedback,
+        nowIso,
+      ],
+    });
+  }
+
+  let mcqScore = 0;
+  let descriptiveScore = 0;
+  let descriptiveCount = 0;
+  let gradedDescriptiveCount = 0;
+
+  for (const q of allQuestions) {
+    const merged = mergedGrades.get(q.id);
+    const prev = existingByQ.get(q.id);
+
+    if (q.type === "MCQ") {
+      const m = merged?.awardedMarks ?? prev?.autoMcqMarks ?? 0;
+      mcqScore += Number(m) || 0;
+    } else {
+      descriptiveCount += 1;
+      const m = merged?.awardedMarks;
+      if (m !== null && m !== undefined) {
+        gradedDescriptiveCount += 1;
+        descriptiveScore += Number(m) || 0;
+      }
+    }
+  }
+
+  if (params.finalizeEvaluation && gradedDescriptiveCount < descriptiveCount) {
+    throw new Error(
+      `Please grade all ${descriptiveCount} descriptive question(s) before approving final evaluation (${gradedDescriptiveCount}/${descriptiveCount} graded).`
+    );
+  }
+
+  mcqScore = Number(mcqScore.toFixed(2));
+  descriptiveScore = Number(descriptiveScore.toFixed(2));
+  const totalScore = Number((mcqScore + descriptiveScore).toFixed(2));
+
+  let nextEvaluationStatus: ExamEvaluationStatus = "Pending";
+  if (params.finalizeEvaluation) {
+    nextEvaluationStatus = "Evaluated";
+  } else if (gradedDescriptiveCount > 0 || descriptiveCount === 0) {
+    nextEvaluationStatus =
+      attempt.evaluationStatus === "Evaluated" &&
+      gradedDescriptiveCount === descriptiveCount
+        ? "Evaluated"
+        : "In Progress";
+  }
+
+  statements.push({
+    text: `UPDATE exam_attempts
+           SET mcq_score = $1,
+               descriptive_score = $2,
+               total_score = $3,
+               evaluation_status = $4,
+               updated_at = $5
+           WHERE id = $6`,
+    params: [
+      mcqScore,
+      descriptiveScore,
+      totalScore,
+      nextEvaluationStatus,
+      nowIso,
+      attempt.id,
+    ],
+  });
+
+  await runInTransaction(statements);
+
+  if (params.finalizeEvaluation) {
+    await logExamEvent({
+      examId: exam.id,
+      attemptId: attempt.id,
+      actorType: "teacher",
+      eventType: "evaluation_approved",
+      metadata: {
+        teacherId: params.teacherId,
+        mcqScore,
+        descriptiveScore,
+        totalScore,
+      },
+    });
+  }
+
+  // Recompute parent exam lifecycle status when appropriate
+  let nextExamStatus = exam.status;
+  if (
+    exam.status !== "Cancelled" &&
+    exam.status !== "Results Published" &&
+    exam.status !== "Draft"
+  ) {
+    const attemptStats = await queryOne<{
+      active_count: number | string;
+      submitted_count: number | string;
+      pending_eval_count: number | string;
+    }>(
+      `SELECT
+         COUNT(*) FILTER (WHERE status IN ('Active', 'Disconnected', 'Not Started'))::int AS active_count,
+         COUNT(*) FILTER (WHERE status IN ('Submitted', 'Auto-Submitted', 'Terminated'))::int AS submitted_count,
+         COUNT(*) FILTER (WHERE status IN ('Submitted', 'Auto-Submitted', 'Terminated') AND evaluation_status != 'Evaluated')::int AS pending_eval_count
+       FROM exam_attempts
+       WHERE exam_id = $1`,
+      [exam.id]
+    );
+
+    const submittedCount = Number(attemptStats?.submitted_count ?? 0);
+    const activeCount = Number(attemptStats?.active_count ?? 0);
+    const pendingEvalCount = Number(attemptStats?.pending_eval_count ?? 0);
+
+    if (submittedCount > 0 && activeCount === 0 && Date.now() > Date.parse(exam.loginDeadlineAt)) {
+      nextExamStatus = pendingEvalCount === 0 ? "Evaluated" : "Evaluation Pending";
+    } else if (pendingEvalCount > 0 && exam.status === "Completed") {
+      nextExamStatus = "Evaluation Pending";
+    }
+
+    if (nextExamStatus !== exam.status) {
+      await execute(
+        `UPDATE examinations SET status = $1, updated_at = $2 WHERE id = $3`,
+        [nextExamStatus, nowIso, exam.id]
+      );
+    }
+  }
+
+  const updatedAttempt = (await getExamAttemptById(attempt.id))!;
+  const updatedResponses = await listAttemptResponses(attempt.id);
+
+  return {
+    attempt: updatedAttempt,
+    responses: updatedResponses,
+    examStatus: nextExamStatus,
+  };
+}

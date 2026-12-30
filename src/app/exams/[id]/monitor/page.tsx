@@ -232,6 +232,12 @@ export default function LiveExamMonitorPage({
         </div>
 
         <div className="flex items-center gap-2.5">
+          <Link
+            href={`/exams/${id}/submissions`}
+            className="inline-flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#09245E] hover:bg-slate-50"
+          >
+            Submissions &amp; Evaluate
+          </Link>
           <span
             className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ${
               streamConnected

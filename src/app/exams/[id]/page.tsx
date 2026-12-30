@@ -9,6 +9,7 @@ import {
   CalendarClock,
   Check,
   CheckCircle2,
+  ClipboardCheck,
   Copy,
   ExternalLink,
   Link2,
@@ -173,6 +174,14 @@ export default function ExamDetailsPage({
           >
             <Radio className="h-4 w-4" />
             Live Monitor
+          </Link>
+
+          <Link
+            href={`/exams/${exam.id}/submissions`}
+            className="inline-flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-[#09245E] shadow-xs hover:bg-slate-50"
+          >
+            <ClipboardCheck className="h-4 w-4 text-[#1769F5]" />
+            Submissions ({exam.submittedCount || 0})
           </Link>
 
           {exam.status === "Draft" && (
