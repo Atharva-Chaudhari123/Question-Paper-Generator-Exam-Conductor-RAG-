@@ -234,14 +234,9 @@ export function TeacherCameraGrid({
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
         <div className="flex items-center gap-2">
           <Video className="h-4 w-4 text-[#1769F5]" />
-          <div>
-            <h2 className="text-sm font-bold text-[#09245E]">
-              Live Student Camera Feeds (LiveKit WebRTC)
-            </h2>
-            <p className="text-xs text-slate-500">
-              Low-bitrate ephemeral video supervision (no automatic recording)
-            </p>
-          </div>
+          <h2 className="text-sm font-bold text-[#09245E]">
+            Live Students Camera
+          </h2>
         </div>
 
         <div className="flex items-center gap-2">

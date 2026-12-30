@@ -8,7 +8,6 @@ import {
   ArrowLeft,
   Ban,
   CheckCircle2,
-  Clock,
   History,
   Radio,
   RotateCcw,
@@ -48,17 +47,6 @@ interface MonitorSnapshot {
   livekitConfigured: boolean;
 }
 
-function formatRemaining(expiresAt: string | null, nowMs: number): string {
-  if (!expiresAt) return "—";
-  const diff = Math.max(0, Date.parse(expiresAt) - nowMs);
-  const totalSec = Math.floor(diff / 1000);
-  const hrs = Math.floor(totalSec / 3600);
-  const mins = Math.floor((totalSec % 3600) / 60);
-  const secs = totalSec % 60;
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return hrs > 0 ? `${pad(hrs)}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`;
-}
-
 export default function LiveExamMonitorPage({
   params,
 }: {
@@ -69,7 +57,6 @@ export default function LiveExamMonitorPage({
   const [snapshot, setSnapshot] = useState<MonitorSnapshot | null>(null);
   const [streamConnected, setStreamConnected] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [nowMs, setNowMs] = useState(() => Date.now());
 
   // Activity Log Drawer
   const [historyModal, setHistoryModal] = useState<{
@@ -107,12 +94,6 @@ export default function LiveExamMonitorPage({
       source.close();
     };
   }, [id]);
-
-  // Local 1s tick for remaining-time display
-  useEffect(() => {
-    const timer = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
 
   const refreshManual = async () => {
     try {
@@ -254,7 +235,7 @@ export default function LiveExamMonitorPage({
       </div>
 
       {/* Overview Cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs">
           <p className="text-[11px] font-semibold uppercase text-slate-400">
             Entered
@@ -266,26 +247,10 @@ export default function LiveExamMonitorPage({
         </div>
         <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs">
           <p className="text-[11px] font-semibold uppercase text-slate-400">
-            Active Now
-          </p>
-          <p className="mt-1 text-2xl font-bold text-emerald-600">
-            {overview.activeCount}
-          </p>
-        </div>
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs">
-          <p className="text-[11px] font-semibold uppercase text-slate-400">
             Submitted
           </p>
           <p className="mt-1 text-2xl font-bold text-[#1769F5]">
             {overview.submittedCount}
-          </p>
-        </div>
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs">
-          <p className="text-[11px] font-semibold uppercase text-slate-400">
-            Disconnected
-          </p>
-          <p className="mt-1 text-2xl font-bold text-amber-600">
-            {overview.disconnectedCount}
           </p>
         </div>
         <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs">
@@ -337,7 +302,6 @@ export default function LiveExamMonitorPage({
                   <th className="px-5 py-3">Student</th>
                   <th className="px-4 py-3">Phone</th>
                   <th className="px-4 py-3">Start Time</th>
-                  <th className="px-4 py-3">Remaining</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3">Camera</th>
                   <th className="px-4 py-3">Violations</th>
@@ -363,16 +327,6 @@ export default function LiveExamMonitorPage({
                         {a.startedAt
                           ? new Date(a.startedAt).toLocaleTimeString()
                           : "—"}
-                      </td>
-                      <td className="px-4 py-3.5 font-mono font-semibold text-slate-800">
-                        {isLive ? (
-                          <span className="inline-flex items-center gap-1">
-                            <Clock className="h-3.5 w-3.5 text-[#1769F5]" />
-                            {formatRemaining(a.expiresAt, nowMs)}
-                          </span>
-                        ) : (
-                          "—"
-                        )}
                       </td>
                       <td className="px-4 py-3.5">
                         <AttemptStatusBadge status={a.status} />
