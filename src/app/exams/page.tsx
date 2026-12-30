@@ -9,6 +9,7 @@ import {
   Copy,
   ExternalLink,
   Plus,
+  Radio,
   Search,
   Users,
   Video,
@@ -254,6 +255,13 @@ export default function ExaminationsPage() {
                     className="rounded-xl bg-[#09245E] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#1769F5]"
                   >
                     Manage Exam
+                  </Link>
+                  <Link
+                    href={`/exams/${exam.id}/monitor`}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#1769F5]/30 bg-[#1769F5]/10 px-3 py-1.5 text-xs font-semibold text-[#09245E] transition hover:bg-[#1769F5]/20"
+                  >
+                    <Radio className="h-3.5 w-3.5 text-[#1769F5]" />
+                    Monitor Live
                   </Link>
 
                   {exam.status !== "Draft" && exam.status !== "Cancelled" && (

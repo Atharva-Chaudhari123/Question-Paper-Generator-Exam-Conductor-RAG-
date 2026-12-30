@@ -12,6 +12,7 @@ import {
   Copy,
   ExternalLink,
   Link2,
+  Radio,
   Shield,
   Trash2,
   Users,
@@ -166,6 +167,14 @@ export default function ExamDetailsPage({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href={`/exams/${exam.id}/monitor`}
+            className="inline-flex items-center gap-1.5 rounded-2xl bg-[#09245E] px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#1769F5]"
+          >
+            <Radio className="h-4 w-4" />
+            Live Monitor
+          </Link>
+
           {exam.status === "Draft" && (
             <button
               type="button"

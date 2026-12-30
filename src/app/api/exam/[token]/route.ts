@@ -128,6 +128,7 @@ export async function GET(
       submittedAt: attempt.submittedAt,
       cameraStatus: attempt.cameraStatus,
       violationCount: attempt.violationCount,
+      terminationReason: attempt.terminationReason,
     };
 
     const isActive = attempt.status === "Active" || attempt.status === "Disconnected";

@@ -19,10 +19,12 @@ import {
 } from "lucide-react";
 import {
   AttemptStatus,
+  CameraStatus,
   ExamStatus,
   StudentExamPaperView,
   StudentSanitizedQuestion,
 } from "@/lib/types";
+import { StudentCameraPublisher } from "@/components/exam/StudentCameraPublisher";
 
 interface PublicExamMeta {
   title: string;
@@ -57,6 +59,7 @@ interface StudentAttemptMeta {
   submittedAt: string | null;
   cameraStatus: string;
   violationCount: number;
+  terminationReason?: string | null;
 }
 
 interface WindowState {
@@ -119,6 +122,11 @@ export default function StudentExamPortalPage({
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [deterrentToast, setDeterrentToast] = useState<string | null>(null);
+  const [violationWarning, setViolationWarning] = useState<{
+    count: number;
+    max: number;
+    strong: boolean;
+  } | null>(null);
   const [answeredCountOnSubmit, setAnsweredCountOnSubmit] = useState<number | null>(
     null
   );
@@ -126,6 +134,8 @@ export default function StudentExamPortalPage({
   const dirtyQueueRef = useRef<Set<string>>(new Set());
   const answersRef = useRef<Record<string, SavedAnswerState>>({});
   const autoSubmittedRef = useRef(false);
+  const cameraStatusRef = useRef<CameraStatus>("Not Required");
+  const lastViolationSignalRef = useRef<number>(0);
 
   const syncServerOffset = (serverNowIso?: string) => {
     if (!serverNowIso) return;
@@ -342,6 +352,170 @@ export default function StudentExamPortalPage({
     };
   }, [attempt?.status, attempt?.expiresAt, serverOffsetMs, handleFinalSubmit]);
 
+  const sendViolationEvent = useCallback(
+    async (eventType: string, metadata: Record<string, unknown> = {}) => {
+      try {
+        const res = await fetch(`/api/exam/${token}/violation`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ eventType, metadata }),
+        });
+        const data = await res.json();
+        syncServerOffset(data.serverNow);
+        if (!res.ok) return;
+
+        if (data.countedAsStrike && !data.deduplicated) {
+          setAttempt((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  violationCount: data.violationCount,
+                  status: data.attemptStatus || prev.status,
+                  submittedAt: data.submittedAt ?? prev.submittedAt,
+                  terminationReason:
+                    data.terminationReason ?? prev.terminationReason,
+                }
+              : prev
+          );
+
+          if (data.thresholdReached) {
+            setPaper(null);
+          } else {
+            setViolationWarning({
+              count: data.violationCount,
+              max: data.maxViolations,
+              strong: data.violationCount >= Math.max(2, data.maxViolations - 1),
+            });
+          }
+        }
+      } catch {
+        // fail gracefully without disrupting student typing
+      }
+    },
+    [token]
+  );
+
+  // Heartbeat loop (every 10s) to track live presence, camera status, and remote teacher actions
+  useEffect(() => {
+    if (attempt?.status !== "Active" && attempt?.status !== "Disconnected") {
+      return;
+    }
+
+    const sendBeat = async () => {
+      try {
+        const res = await fetch(`/api/exam/${token}/heartbeat`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ cameraStatus: cameraStatusRef.current }),
+        });
+        const data = await res.json();
+        syncServerOffset(data.serverNow);
+        if (res.ok && data.attemptStatus) {
+          setAttempt((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  status: data.attemptStatus,
+                  submittedAt: data.submittedAt ?? prev.submittedAt,
+                  violationCount: data.violationCount ?? prev.violationCount,
+                  terminationReason:
+                    data.terminationReason ?? prev.terminationReason,
+                }
+              : prev
+          );
+          if (
+            data.attemptStatus === "Terminated" ||
+            data.attemptStatus === "Auto-Submitted" ||
+            data.attemptStatus === "Submitted"
+          ) {
+            setPaper(null);
+          }
+        }
+      } catch {
+        // temporary network drop handled on next heartbeat
+      }
+    };
+
+    const initBeat = setTimeout(sendBeat, 500);
+    const beatTimer = setInterval(sendBeat, 10_000);
+    return () => {
+      clearTimeout(initBeat);
+      clearInterval(beatTimer);
+    };
+  }, [attempt?.status, token]);
+
+  // Tab switch, sustained window blur, and unload detection
+  useEffect(() => {
+    if (attempt?.status !== "Active") return;
+
+    let blurTimeout: ReturnType<typeof setTimeout> | null = null;
+
+    const handleVisibility = () => {
+      if (document.hidden) {
+        const now = Date.now();
+        if (now - lastViolationSignalRef.current > 1200) {
+          lastViolationSignalRef.current = now;
+          sendViolationEvent("tab_switch", {
+            visibilityState: document.visibilityState,
+          });
+        }
+      }
+    };
+
+    const handleBlur = () => {
+      if (blurTimeout) clearTimeout(blurTimeout);
+      // Delay 800ms so brief notification popups do not trigger false positives
+      blurTimeout = setTimeout(() => {
+        if (!document.hasFocus() && !document.hidden) {
+          const now = Date.now();
+          if (now - lastViolationSignalRef.current > 1200) {
+            lastViolationSignalRef.current = now;
+            sendViolationEvent("window_blur", { sustainedMs: 800 });
+          }
+        }
+      }, 800);
+    };
+
+    const handleFocus = () => {
+      if (blurTimeout) {
+        clearTimeout(blurTimeout);
+        blurTimeout = null;
+      }
+    };
+
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+
+    document.addEventListener("visibilitychange", handleVisibility);
+    window.addEventListener("blur", handleBlur);
+    window.addEventListener("focus", handleFocus);
+    window.addEventListener("beforeunload", handleBeforeUnload);
+
+    return () => {
+      if (blurTimeout) clearTimeout(blurTimeout);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      window.removeEventListener("blur", handleBlur);
+      window.removeEventListener("focus", handleFocus);
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+    };
+  }, [attempt?.status, sendViolationEvent]);
+
+  const handleCameraStatusChange = useCallback(
+    (status: CameraStatus) => {
+      cameraStatusRef.current = status;
+      if (attempt?.status === "Active" || attempt?.status === "Disconnected") {
+        fetch(`/api/exam/${token}/heartbeat`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ cameraStatus: status }),
+        }).catch(() => {});
+      }
+    },
+    [attempt?.status, token]
+  );
+
   const handleEnterExam = async (e: React.FormEvent) => {
     e.preventDefault();
     setEntryError(null);
@@ -488,15 +662,34 @@ export default function StudentExamPortalPage({
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
         <div className="w-full max-w-lg rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-xl">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 ring-1 ring-emerald-200">
-            <FileCheck2 className="h-7 w-7" />
+          <div
+            className={`mx-auto flex h-14 w-14 items-center justify-center rounded-2xl ring-1 ${
+              attempt.status === "Terminated"
+                ? "bg-rose-50 text-rose-600 ring-rose-200"
+                : "bg-emerald-50 text-emerald-600 ring-emerald-200"
+            }`}
+          >
+            {attempt.status === "Terminated" ? (
+              <ShieldAlert className="h-7 w-7" />
+            ) : (
+              <FileCheck2 className="h-7 w-7" />
+            )}
           </div>
-          <p className="mt-4 text-xs font-bold uppercase tracking-wider text-emerald-600">
+          <p
+            className={`mt-4 text-xs font-bold uppercase tracking-wider ${
+              attempt.status === "Terminated"
+                ? "text-rose-600"
+                : "text-emerald-600"
+            }`}
+          >
             {attempt.status}
           </p>
           <h1 className="mt-1 text-xl font-bold text-[#09245E]">{exam.title}</h1>
           <p className="mt-2 text-xs leading-relaxed text-slate-600">
-            Your responses have been recorded securely. Official scores will be published after instructor review.
+            {attempt.status === "Terminated"
+              ? attempt.terminationReason ||
+                "This examination attempt was closed due to security policy enforcement or instructor intervention."
+              : "Your responses have been recorded securely. Official scores will be published after instructor review."}
           </p>
 
           <dl className="mt-6 space-y-2 rounded-2xl bg-slate-50 p-4 text-left text-xs">
@@ -559,6 +752,13 @@ export default function StudentExamPortalPage({
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
+              {attempt.violationCount > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-200">
+                  <AlertTriangle className="h-3.5 w-3.5" />
+                  Warnings: {attempt.violationCount}/{exam.maxViolations}
+                </span>
+              )}
+
               <span
                 className={`text-xs font-medium ${
                   saveState === "error"
@@ -657,6 +857,12 @@ export default function StudentExamPortalPage({
                 Unanswered ({flatQuestions.length - answeredTotal})
               </p>
             </div>
+
+            <StudentCameraPublisher
+              examToken={token}
+              enabled={exam.cameraRequired && attempt.status === "Active"}
+              onStatusChange={handleCameraStatusChange}
+            />
           </aside>
 
           {/* Question Canvas */}
@@ -758,6 +964,9 @@ export default function StudentExamPortalPage({
                         showDeterrentNotice(
                           "Paste is restricted during this examination."
                         );
+                        sendViolationEvent("paste_attempt", {
+                          questionId: currentItem.q.id,
+                        });
                       }
                     }}
                     onCopy={(e) => {
@@ -766,17 +975,26 @@ export default function StudentExamPortalPage({
                         showDeterrentNotice(
                           "Copy is restricted during this examination."
                         );
+                        sendViolationEvent("copy_attempt", {
+                          questionId: currentItem.q.id,
+                        });
                       }
                     }}
                     onCut={(e) => {
                       if (!exam.allowCopyPaste) {
                         e.preventDefault();
+                        sendViolationEvent("cut_attempt", {
+                          questionId: currentItem.q.id,
+                        });
                       }
                     }}
                     onDrop={(e) => {
                       if (!exam.allowCopyPaste) {
                         e.preventDefault();
                         showDeterrentNotice("Drag and drop text is restricted.");
+                        sendViolationEvent("drop_attempt", {
+                          questionId: currentItem.q.id,
+                        });
                       }
                     }}
                     placeholder="Write your detailed answer here..."
@@ -816,6 +1034,38 @@ export default function StudentExamPortalPage({
             </div>
           </main>
         </div>
+
+        {/* Violation Warning Modal */}
+        {violationWarning && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/65 p-4 backdrop-blur-xs">
+            <div className="w-full max-w-md rounded-3xl border border-amber-200 bg-white p-6 shadow-2xl">
+              <div className="flex items-center gap-2.5 text-amber-700">
+                <AlertTriangle className="h-6 w-6 shrink-0" />
+                <h3 className="text-base font-bold">
+                  {violationWarning.strong
+                    ? `Final Warning (${violationWarning.count}/${violationWarning.max})`
+                    : `Examination Warning (${violationWarning.count}/${violationWarning.max})`}
+                </h3>
+              </div>
+              <p className="mt-3 text-xs leading-relaxed text-slate-700">
+                {violationWarning.strong
+                  ? `You switched away from the examination screen again. Reaching ${violationWarning.max} violations will immediately end and ${
+                      exam.effectiveStatus ? "auto-submit or terminate" : "close"
+                    } your examination.`
+                  : "Tab switching or leaving the examination window has been detected and logged for instructor review. Stay inside this examination tab."}
+              </p>
+              <div className="mt-5 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setViolationWarning(null)}
+                  className="rounded-xl bg-[#09245E] px-4 py-2 text-xs font-bold text-white hover:bg-[#1769F5]"
+                >
+                  Acknowledge &amp; Return to Exam
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Submit Confirmation Modal */}
         {confirmSubmitOpen && (

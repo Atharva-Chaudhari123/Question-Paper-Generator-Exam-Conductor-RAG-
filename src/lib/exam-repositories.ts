@@ -1171,3 +1171,424 @@ export async function finalizeExamAttempt(params: {
 
   return (await getExamAttemptById(existing.id))!;
 }
+
+// ============================================================
+// Phase 2: Heartbeat, Violation Tracking & Live Monitoring
+// ============================================================
+
+const ALLOWED_CAMERA_STATUSES = new Set<CameraStatus>([
+  "Not Required",
+  "Pending",
+  "Connected",
+  "Disconnected",
+  "Denied",
+]);
+
+function mapEventRow(row: Record<string, unknown>): ExamEventRecord {
+  return {
+    id: String(row.id),
+    examId: String(row.exam_id),
+    attemptId: row.attempt_id ? String(row.attempt_id) : null,
+    actorType: row.actor_type as ExamEventRecord["actorType"],
+    eventType: String(row.event_type),
+    violationNumber: Number(row.violation_number ?? 0),
+    metadata: JSON.parse(String(row.metadata_json || "{}")),
+    createdAt: String(row.created_at),
+  };
+}
+
+export async function recordStudentHeartbeat(params: {
+  exam: ExaminationRecord;
+  attempt: ExamAttemptRecord;
+  cameraStatus?: string;
+}): Promise<ExamAttemptRecord> {
+  const checked = await enforceTimerOrAutoSubmit(params.attempt);
+  if (
+    checked.status === "Submitted" ||
+    checked.status === "Auto-Submitted" ||
+    checked.status === "Terminated" ||
+    checked.status === "Not Started"
+  ) {
+    return checked;
+  }
+
+  const nowIso = new Date().toISOString();
+  const rawCam = params.cameraStatus as CameraStatus | undefined;
+  const nextCameraStatus: CameraStatus =
+    rawCam && ALLOWED_CAMERA_STATUSES.has(rawCam)
+      ? rawCam
+      : checked.cameraStatus;
+
+  const wasDisconnected = checked.status === "Disconnected";
+
+  await execute(
+    `UPDATE exam_attempts
+     SET status = 'Active',
+         last_heartbeat_at = $1,
+         camera_status = $2,
+         updated_at = $1
+     WHERE id = $3 AND status IN ('Active', 'Disconnected')`,
+    [nowIso, nextCameraStatus, checked.id]
+  );
+
+  if (wasDisconnected) {
+    await logExamEvent({
+      examId: params.exam.id,
+      attemptId: checked.id,
+      actorType: "student",
+      eventType: "reconnected",
+      metadata: { via: "heartbeat" },
+    });
+  }
+
+  if (params.exam.cameraRequired && nextCameraStatus !== checked.cameraStatus) {
+    if (nextCameraStatus === "Disconnected" || nextCameraStatus === "Denied") {
+      await logExamEvent({
+        examId: params.exam.id,
+        attemptId: checked.id,
+        actorType: "student",
+        eventType: "camera_lost",
+        metadata: { cameraStatus: nextCameraStatus },
+      });
+    } else if (nextCameraStatus === "Connected") {
+      await logExamEvent({
+        examId: params.exam.id,
+        attemptId: checked.id,
+        actorType: "student",
+        eventType: "camera_restored",
+        metadata: { cameraStatus: nextCameraStatus },
+      });
+    }
+  }
+
+  return (await getExamAttemptById(checked.id))!;
+}
+
+const STRIKE_EVENT_TYPES = new Set([
+  "tab_switch",
+  "window_blur",
+  "navigate_attempt",
+]);
+
+const DETERRENT_EVENT_TYPES = new Set([
+  "copy_attempt",
+  "paste_attempt",
+  "cut_attempt",
+  "drop_attempt",
+]);
+
+export async function recordStudentViolation(params: {
+  exam: ExaminationRecord;
+  attempt: ExamAttemptRecord;
+  eventType: string;
+  metadata?: Record<string, unknown>;
+}): Promise<{
+  attempt: ExamAttemptRecord;
+  countedAsStrike: boolean;
+  deduplicated: boolean;
+  thresholdReached: boolean;
+}> {
+  const checked = await enforceTimerOrAutoSubmit(params.attempt);
+  if (checked.status !== "Active" && checked.status !== "Disconnected") {
+    return {
+      attempt: checked,
+      countedAsStrike: false,
+      deduplicated: false,
+      thresholdReached: false,
+    };
+  }
+
+  const eventType = params.eventType.trim();
+
+  // Deterrent events (copy/paste/cut/drop) are audited without triggering 3-strike termination
+  if (DETERRENT_EVENT_TYPES.has(eventType)) {
+    await logExamEvent({
+      examId: params.exam.id,
+      attemptId: checked.id,
+      actorType: "student",
+      eventType,
+      violationNumber: checked.violationCount,
+      metadata: params.metadata,
+    });
+    return {
+      attempt: checked,
+      countedAsStrike: false,
+      deduplicated: false,
+      thresholdReached: false,
+    };
+  }
+
+  if (!STRIKE_EVENT_TYPES.has(eventType)) {
+    throw new ExamAccessError("Unsupported violation event type.", "INVALID_EVENT", 400);
+  }
+
+  // Deduplicate rapid burst events (e.g., visibilitychange + blur firing simultaneously)
+  const latestStrike = await queryOne<{ created_at: string }>(
+    `SELECT created_at FROM exam_events
+     WHERE attempt_id = $1 AND event_type IN ('tab_switch', 'window_blur', 'navigate_attempt')
+     ORDER BY created_at DESC LIMIT 1`,
+    [checked.id]
+  );
+
+  if (latestStrike?.created_at) {
+    const elapsedMs = Date.now() - Date.parse(latestStrike.created_at);
+    if (elapsedMs >= 0 && elapsedMs < 1500) {
+      return {
+        attempt: checked,
+        countedAsStrike: false,
+        deduplicated: true,
+        thresholdReached: false,
+      };
+    }
+  }
+
+  const nowIso = new Date().toISOString();
+  const updatedRows = await query<{ violation_count: number | string }>(
+    `UPDATE exam_attempts
+     SET violation_count = violation_count + 1,
+         last_heartbeat_at = $1,
+         updated_at = $1
+     WHERE id = $2 AND status IN ('Active', 'Disconnected')
+     RETURNING violation_count`,
+    [nowIso, checked.id]
+  );
+
+  const nextCount = Number(updatedRows[0]?.violation_count ?? checked.violationCount + 1);
+
+  await logExamEvent({
+    examId: params.exam.id,
+    attemptId: checked.id,
+    actorType: "student",
+    eventType,
+    violationNumber: nextCount,
+    metadata: params.metadata,
+  });
+
+  if (nextCount >= params.exam.maxViolations) {
+    const finalized = await finalizeExamAttempt({
+      attemptId: checked.id,
+      mode:
+        params.exam.violationPolicy === "terminate"
+          ? "Terminated"
+          : "Auto-Submitted",
+      terminationReason: `Exceeded maximum allowed violations (${nextCount}/${params.exam.maxViolations}) due to ${eventType.replace("_", " ")}.`,
+    });
+    return {
+      attempt: finalized,
+      countedAsStrike: true,
+      deduplicated: false,
+      thresholdReached: true,
+    };
+  }
+
+  return {
+    attempt: (await getExamAttemptById(checked.id))!,
+    countedAsStrike: true,
+    deduplicated: false,
+    thresholdReached: false,
+  };
+}
+
+export async function listExamMonitoringState(
+  teacherId: string,
+  examId: string
+): Promise<{
+  exam: ExaminationRecord;
+  overview: {
+    totalEntered: number;
+    notStartedCount: number;
+    activeCount: number;
+    disconnectedCount: number;
+    submittedCount: number;
+    violatedStudentsCount: number;
+    cameraConnectedCount: number;
+    cameraDisconnectedCount: number;
+  };
+  attempts: ExamAttemptRecord[];
+  recentEvents: Array<
+    ExamEventRecord & { studentName?: string; rollNumber?: string }
+  >;
+  serverNow: string;
+} | null> {
+  const exam = await getExaminationById(teacherId, examId);
+  if (!exam) return null;
+
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const staleHeartbeatIso = new Date(nowMs - 25_000).toISOString();
+
+  // 1. Auto-submit any Active/Disconnected attempts whose server timer expired
+  const expiredRows = await query<{ id: string }>(
+    `SELECT id FROM exam_attempts
+     WHERE exam_id = $1
+       AND status IN ('Active', 'Disconnected')
+       AND expires_at IS NOT NULL
+       AND expires_at <= $2`,
+    [exam.id, nowIso]
+  );
+  for (const row of expiredRows) {
+    await finalizeExamAttempt({
+      attemptId: String(row.id),
+      mode: "Auto-Submitted",
+    });
+  }
+
+  // 2. Flag stale heartbeats (>25s silent) as Disconnected
+  const staleRows = await query<{ id: string }>(
+    `UPDATE exam_attempts
+     SET status = 'Disconnected',
+         camera_status = CASE WHEN camera_status = 'Connected' THEN 'Disconnected' ELSE camera_status END,
+         updated_at = $1
+     WHERE exam_id = $2
+       AND status = 'Active'
+       AND last_heartbeat_at IS NOT NULL
+       AND last_heartbeat_at < $3
+     RETURNING id`,
+    [nowIso, exam.id, staleHeartbeatIso]
+  );
+  for (const row of staleRows) {
+    await logExamEvent({
+      examId: exam.id,
+      attemptId: String(row.id),
+      actorType: "system",
+      eventType: "disconnected",
+      metadata: { reason: "heartbeat_timeout" },
+    });
+  }
+
+  // 3. Load all attempts & recent events
+  const attemptRows = await query<Record<string, unknown>>(
+    `SELECT * FROM exam_attempts WHERE exam_id = $1 ORDER BY created_at ASC`,
+    [exam.id]
+  );
+  const attempts = attemptRows.map(mapAttemptRow);
+
+  const eventRows = await query<Record<string, unknown>>(
+    `SELECT ev.*, ea.student_name, ea.roll_number
+     FROM exam_events ev
+     LEFT JOIN exam_attempts ea ON ea.id = ev.attempt_id
+     WHERE ev.exam_id = $1
+     ORDER BY ev.created_at DESC
+     LIMIT 60`,
+    [exam.id]
+  );
+  const recentEvents = eventRows.map((r) => ({
+    ...mapEventRow(r),
+    studentName: r.student_name ? String(r.student_name) : undefined,
+    rollNumber: r.roll_number ? String(r.roll_number) : undefined,
+  }));
+
+  const overview = {
+    totalEntered: attempts.length,
+    notStartedCount: attempts.filter((a) => a.status === "Not Started").length,
+    activeCount: attempts.filter((a) => a.status === "Active").length,
+    disconnectedCount: attempts.filter((a) => a.status === "Disconnected").length,
+    submittedCount: attempts.filter((a) =>
+      ["Submitted", "Auto-Submitted", "Terminated"].includes(a.status)
+    ).length,
+    violatedStudentsCount: attempts.filter((a) => a.violationCount > 0).length,
+    cameraConnectedCount: attempts.filter((a) => a.cameraStatus === "Connected")
+      .length,
+    cameraDisconnectedCount: attempts.filter(
+      (a) => a.cameraStatus === "Disconnected" || a.cameraStatus === "Denied"
+    ).length,
+  };
+
+  return {
+    exam: (await getExaminationById(teacherId, examId)) || exam,
+    overview,
+    attempts,
+    recentEvents,
+    serverNow: nowIso,
+  };
+}
+
+export async function listAttemptEventsForTeacher(
+  teacherId: string,
+  examId: string,
+  attemptId: string
+): Promise<{ attempt: ExamAttemptRecord; events: ExamEventRecord[] } | null> {
+  const exam = await getExaminationById(teacherId, examId);
+  if (!exam) return null;
+
+  const attempt = await getExamAttemptById(attemptId);
+  if (!attempt || attempt.examId !== exam.id) return null;
+
+  const rows = await query<Record<string, unknown>>(
+    `SELECT * FROM exam_events WHERE attempt_id = $1 AND exam_id = $2 ORDER BY created_at DESC`,
+    [attempt.id, exam.id]
+  );
+
+  return {
+    attempt,
+    events: rows.map(mapEventRow),
+  };
+}
+
+export async function applyTeacherAttemptIntervention(params: {
+  teacherId: string;
+  examId: string;
+  attemptId: string;
+  action: "terminate" | "reset_violations" | "decrement_violation";
+  reason?: string;
+}): Promise<ExamAttemptRecord | null> {
+  const exam = await getExaminationById(params.teacherId, params.examId);
+  if (!exam) return null;
+
+  const attempt = await getExamAttemptById(params.attemptId);
+  if (!attempt || attempt.examId !== exam.id) return null;
+
+  const cleanReason =
+    params.reason?.trim() || "Teacher administrative action";
+  const nowIso = new Date().toISOString();
+
+  if (params.action === "terminate") {
+    const finalized = await finalizeExamAttempt({
+      attemptId: attempt.id,
+      mode: "Terminated",
+      terminationReason: cleanReason,
+    });
+    await logExamEvent({
+      examId: exam.id,
+      attemptId: attempt.id,
+      actorType: "teacher",
+      eventType: "teacher_terminated",
+      metadata: { teacherId: params.teacherId, reason: cleanReason },
+    });
+    await logActivity({
+      teacherId: params.teacherId,
+      action: "exam_attempt_terminated",
+      entityType: "exam",
+      entityId: exam.id,
+      summary: `Terminated attempt for ${attempt.studentName} (${attempt.rollNumber}): ${cleanReason}`,
+    });
+    return finalized;
+  }
+
+  const nextViolations =
+    params.action === "reset_violations"
+      ? 0
+      : Math.max(0, attempt.violationCount - 1);
+
+  await execute(
+    `UPDATE exam_attempts SET violation_count = $1, updated_at = $2 WHERE id = $3`,
+    [nextViolations, nowIso, attempt.id]
+  );
+
+  await logExamEvent({
+    examId: exam.id,
+    attemptId: attempt.id,
+    actorType: "teacher",
+    eventType: "teacher_override_violation",
+    violationNumber: nextViolations,
+    metadata: {
+      teacherId: params.teacherId,
+      action: params.action,
+      previousCount: attempt.violationCount,
+      newCount: nextViolations,
+      reason: cleanReason,
+    },
+  });
+
+  return getExamAttemptById(attempt.id);
+}
