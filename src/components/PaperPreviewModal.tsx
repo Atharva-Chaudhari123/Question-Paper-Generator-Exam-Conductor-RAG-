@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { createPortal } from "react-dom";
 import { Download, X } from "lucide-react";
 import { BloomLevel, QuestionItem, QuestionPaperContent } from "@/lib/types";
 
@@ -72,7 +73,7 @@ export function PaperPreviewModal({
   includeTags,
   onExport,
 }: PaperPreviewModalProps) {
-  if (!open) return null;
+  if (!open || typeof document === "undefined") return null;
 
   const h = paper.header;
   const shortName = deriveShortName(h.institutionName, h.institutionShortName);
@@ -103,8 +104,8 @@ export function PaperPreviewModal({
 
   let runningRowIdx = 0;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
+  return createPortal(
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
       <div className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
         {/* Modal Header */}
         <div className="flex items-center justify-between border-b border-slate-200 px-6 py-3.5">
@@ -477,6 +478,7 @@ export function PaperPreviewModal({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

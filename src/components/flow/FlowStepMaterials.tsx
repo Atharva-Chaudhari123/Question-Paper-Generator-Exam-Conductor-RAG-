@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   ArrowRight,
   CheckCircle2,
@@ -576,54 +577,57 @@ export function FlowStepMaterials({
       </div>
 
       {/* Inspect Modal */}
-      {inspectDoc && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-          <div className="flex max-h-[82vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white text-slate-900 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-              <div>
-                <h3 className="text-sm font-bold text-[#09245E]">
-                  {inspectDoc.title}
-                </h3>
-                <p className="text-xs text-slate-500">
-                  {inspectDoc.subject} · {inspectDoc.chunkCount} indexed passages
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setInspectDoc(null)}
-                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="flex-1 space-y-3 overflow-y-auto p-5">
-              {loadingInspect ? (
-                <div className="py-10 text-center text-xs text-slate-500">
-                  Loading extracted RAG chunks...
+      {inspectDoc &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+            <div className="flex max-h-[82vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white text-slate-900 shadow-2xl">
+              <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+                <div>
+                  <h3 className="text-sm font-bold text-[#09245E]">
+                    {inspectDoc.title}
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    {inspectDoc.subject} · {inspectDoc.chunkCount} indexed passages
+                  </p>
                 </div>
-              ) : (
-                inspectChunks.map((chunk) => (
-                  <div
-                    key={chunk.id}
-                    className="rounded-xl border border-slate-200 bg-slate-50 p-3.5"
-                  >
-                    <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold text-[#1769F5]">
-                      <span>
-                        Chunk #{chunk.chunkIndex + 1}
-                        {chunk.unitHint ? ` · ${chunk.unitHint}` : ""}
-                      </span>
-                      <span className="text-slate-500">{chunk.tokenCount} words</span>
-                    </div>
-                    <p className="text-xs leading-relaxed text-slate-700 whitespace-pre-wrap">
-                      {chunk.content}
-                    </p>
+                <button
+                  type="button"
+                  onClick={() => setInspectDoc(null)}
+                  className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="flex-1 space-y-3 overflow-y-auto p-5">
+                {loadingInspect ? (
+                  <div className="py-10 text-center text-xs text-slate-500">
+                    Loading extracted RAG chunks...
                   </div>
-                ))
-              )}
+                ) : (
+                  inspectChunks.map((chunk) => (
+                    <div
+                      key={chunk.id}
+                      className="rounded-xl border border-slate-200 bg-slate-50 p-3.5"
+                    >
+                      <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold text-[#1769F5]">
+                        <span>
+                          Chunk #{chunk.chunkIndex + 1}
+                          {chunk.unitHint ? ` · ${chunk.unitHint}` : ""}
+                        </span>
+                        <span className="text-slate-500">{chunk.tokenCount} words</span>
+                      </div>
+                      <p className="text-xs leading-relaxed text-slate-700 whitespace-pre-wrap">
+                        {chunk.content}
+                      </p>
+                    </div>
+                  ))
+                )}
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
