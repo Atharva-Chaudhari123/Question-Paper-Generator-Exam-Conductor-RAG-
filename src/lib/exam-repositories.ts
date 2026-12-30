@@ -1132,6 +1132,7 @@ export async function finalizeExamAttempt(params: {
     text: `UPDATE exam_attempts
            SET status = $1,
                submitted_at = COALESCE(submitted_at, $2),
+               camera_status = CASE WHEN camera_status = 'Connected' THEN 'Disconnected' ELSE camera_status END,
                mcq_score = $3,
                total_score = $4,
                evaluation_status = $5,
@@ -1456,6 +1457,16 @@ export async function listExamMonitoringState(
     });
   }
 
+  // Normalize any closed attempts still marked as camera Connected
+  await execute(
+    `UPDATE exam_attempts
+     SET camera_status = 'Disconnected'
+     WHERE exam_id = $1
+       AND status IN ('Submitted', 'Auto-Submitted', 'Terminated')
+       AND camera_status = 'Connected'`,
+    [exam.id]
+  );
+
   // 3. Load all attempts & recent events
   const attemptRows = await query<Record<string, unknown>>(
     `SELECT * FROM exam_attempts WHERE exam_id = $1 ORDER BY created_at ASC`,
@@ -1487,10 +1498,13 @@ export async function listExamMonitoringState(
       ["Submitted", "Auto-Submitted", "Terminated"].includes(a.status)
     ).length,
     violatedStudentsCount: attempts.filter((a) => a.violationCount > 0).length,
-    cameraConnectedCount: attempts.filter((a) => a.cameraStatus === "Connected")
-      .length,
+    cameraConnectedCount: attempts.filter(
+      (a) => a.status === "Active" && a.cameraStatus === "Connected"
+    ).length,
     cameraDisconnectedCount: attempts.filter(
-      (a) => a.cameraStatus === "Disconnected" || a.cameraStatus === "Denied"
+      (a) =>
+        a.status === "Active" &&
+        (a.cameraStatus === "Disconnected" || a.cameraStatus === "Denied")
     ).length,
   };
 
