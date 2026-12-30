@@ -241,18 +241,18 @@ export default function ExamDetailsPage({
       )}
 
       {/* Shareable Student Link */}
-      <section className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-[0_8px_30px_rgb(9,36,94,0.04)]">
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+      <section className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgb(9,36,94,0.04)]">
+        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <div>
             <div className="flex items-center gap-2 text-sm font-bold text-[#09245E]">
               <Link2 className="h-4 w-4 text-[#1769F5]" />
-              Shareable Student Examination Link
+              Student Examination Link
             </div>
-            <p className="mt-1 text-xs text-slate-500">
-              {isPublished
-                ? "Share this secure link with students. Entry opens strictly within the scheduled window."
-                : "Publish this examination to activate student entry on this link."}
-            </p>
+            {!isPublished && (
+              <p className="mt-1 text-xs text-slate-500">
+                Publish this examination to activate student access.
+              </p>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -311,15 +311,15 @@ export default function ExamDetailsPage({
               </dd>
             </div>
             <div className="flex justify-between gap-4">
-              <dt className="text-slate-500">Login Deadline (Inclusive)</dt>
+              <dt className="text-slate-500">Login Cutoff</dt>
               <dd className="font-bold text-[#1769F5]">
                 {new Date(exam.loginDeadlineAt).toLocaleString()}
               </dd>
             </div>
             <div className="flex justify-between gap-4">
-              <dt className="text-slate-500">Student Test Duration</dt>
+              <dt className="text-slate-500">Test Duration</dt>
               <dd className="font-semibold text-slate-900">
-                {exam.durationMinutes} minutes from student start
+                {exam.durationMinutes} minutes
               </dd>
             </div>
           </dl>
@@ -332,26 +332,26 @@ export default function ExamDetailsPage({
           </h2>
           <dl className="mt-4 space-y-2.5 text-xs">
             <div className="flex justify-between gap-4">
-              <dt className="text-slate-500">Student Attempts</dt>
+              <dt className="text-slate-500">Attempts</dt>
               <dd className="inline-flex items-center gap-1 font-semibold text-slate-900">
                 <Users className="h-3.5 w-3.5 text-slate-400" />
                 {exam.attemptCount || 0} entered · {exam.submittedCount || 0} submitted
               </dd>
             </div>
             <div className="flex justify-between gap-4">
-              <dt className="text-slate-500">Camera Monitoring</dt>
+              <dt className="text-slate-500">Camera</dt>
               <dd className="font-semibold text-slate-900">
                 {exam.cameraRequired ? "Mandatory" : "Disabled"}
               </dd>
             </div>
             <div className="flex justify-between gap-4">
-              <dt className="text-slate-500">Copy / Paste Restriction</dt>
+              <dt className="text-slate-500">Copy / Paste</dt>
               <dd className="font-semibold text-slate-900">
                 {exam.allowCopyPaste ? "Allowed" : "Restricted"}
               </dd>
             </div>
             <div className="flex justify-between gap-4">
-              <dt className="text-slate-500">Violation Policy</dt>
+              <dt className="text-slate-500">Violations</dt>
               <dd className="font-semibold text-slate-900">
                 Max {exam.maxViolations} →{" "}
                 {exam.violationPolicy === "terminate"
@@ -360,7 +360,7 @@ export default function ExamDetailsPage({
               </dd>
             </div>
             <div className="flex justify-between gap-4">
-              <dt className="text-slate-500">MCQ Negative Marking</dt>
+              <dt className="text-slate-500">Negative Marking</dt>
               <dd className="font-semibold text-slate-900">
                 {exam.negativeMarkingRatio > 0
                   ? `-${Math.round(exam.negativeMarkingRatio * 100)}% per wrong MCQ`
@@ -371,19 +371,10 @@ export default function ExamDetailsPage({
         </section>
       </div>
 
-      {/* Immutable Snapshot Summary */}
+      {/* Paper Pattern */}
       {snapshot && (
         <section className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-[0_8px_30px_rgb(9,36,94,0.04)]">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-bold text-[#09245E]">
-                Locked Examination Paper Snapshot ({snapshot.setLabel})
-              </h2>
-              <p className="text-xs text-slate-500">
-                {snapshot.institutionName} · {snapshot.examName} · {snapshot.sections.length} section(s)
-              </p>
-            </div>
-          </div>
+          <h2 className="text-sm font-bold text-[#09245E]">Paper Pattern</h2>
 
           <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {snapshot.sections.map((sec) => (
@@ -393,8 +384,8 @@ export default function ExamDetailsPage({
               >
                 <p className="text-xs font-bold text-[#09245E]">{sec.title}</p>
                 <p className="mt-1 text-xs text-slate-600">
-                  {sec.questionType} · {sec.questions.length} question(s) ·{" "}
-                  {sec.questions.reduce((s, q) => s + q.marks, 0)} marks
+                  {sec.questionType} · {sec.questions.length} Qs ·{" "}
+                  {sec.questions.reduce((s, q) => s + q.marks, 0)} Marks
                 </p>
               </div>
             ))}
