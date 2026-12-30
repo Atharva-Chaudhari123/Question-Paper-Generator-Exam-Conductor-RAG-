@@ -7,6 +7,7 @@ import {
   Copy,
   Download,
   FileCheck2,
+  PlayCircle,
   Plus,
   Search,
   Sparkles,
@@ -212,6 +213,12 @@ export default function MyQuestionPapersPage() {
                       className="whitespace-nowrap rounded-xl bg-[#09245E] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#1769F5]"
                     >
                       Review &amp; Validate
+                    </Link>
+                    <Link
+                      href={`/exams/new?paperId=${paper.id}`}
+                      className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl bg-[#1769F5] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-blue-700"
+                    >
+                      <PlayCircle className="h-3.5 w-3.5" /> Conduct Exam
                     </Link>
 
                     <button

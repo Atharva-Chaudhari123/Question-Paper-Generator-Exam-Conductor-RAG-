@@ -286,8 +286,162 @@ export interface ActivityLogRecord {
   id: string;
   teacherId: string;
   action: string;
-  entityType: "document" | "paper" | "profile";
+  entityType: "document" | "paper" | "profile" | "exam";
   entityId: string;
   summary: string;
+  createdAt: string;
+}
+
+// ============================================================
+// Direct Exam Conductor Types
+// ============================================================
+
+export type ExamStatus =
+  | "Draft"
+  | "Scheduled"
+  | "Live"
+  | "Completed"
+  | "Evaluation Pending"
+  | "Evaluated"
+  | "Results Published"
+  | "Cancelled";
+
+export type AttemptStatus =
+  | "Not Started"
+  | "Active"
+  | "Disconnected"
+  | "Submitted"
+  | "Auto-Submitted"
+  | "Terminated";
+
+export type CameraStatus =
+  | "Not Required"
+  | "Pending"
+  | "Connected"
+  | "Disconnected"
+  | "Denied";
+
+export type ExamEvaluationStatus = "Pending" | "In Progress" | "Evaluated";
+export type ViolationPolicy = "auto_submit" | "terminate";
+
+export interface ExaminationRecord {
+  id: string;
+  teacherId: string;
+  paperId: string | null;
+  accessToken: string;
+  title: string;
+  subject: string;
+  className: string;
+  semester: string;
+  batch: string;
+  scheduledStartAt: string;
+  durationMinutes: number;
+  loginWindowMinutes: number;
+  loginDeadlineAt: string;
+  maxMarks: number;
+  cameraRequired: boolean;
+  allowCopyPaste: boolean;
+  maxViolations: number;
+  violationPolicy: ViolationPolicy;
+  negativeMarkingRatio: number;
+  instructions: string[];
+  status: ExamStatus;
+  effectiveStatus: ExamStatus;
+  publishedAt: string | null;
+  resultsPublishedAt: string | null;
+  attemptCount?: number;
+  submittedCount?: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ExamQuestionSnapshot {
+  id: string;
+  examId: string;
+  sourcePaperId: string | null;
+  institutionName: string;
+  examName: string;
+  subject: string;
+  setLabel: string;
+  header: QuestionPaperContent["header"];
+  generalInstructions: string[];
+  sections: PaperSection[];
+  createdAt: string;
+}
+
+export interface StudentSanitizedQuestion {
+  id: string;
+  questionNumber: number;
+  text: string;
+  type: QuestionType;
+  marks: number;
+  unitOrTopic: string;
+  orWithPrevious?: boolean;
+  options?: string[];
+}
+
+export interface StudentSanitizedSection {
+  id: string;
+  title: string;
+  description: string;
+  questionType: QuestionType;
+  marksPerQuestion: number;
+  questions: StudentSanitizedQuestion[];
+}
+
+export interface StudentExamPaperView {
+  institutionName: string;
+  examName: string;
+  subject: string;
+  setLabel: string;
+  generalInstructions: string[];
+  sections: StudentSanitizedSection[];
+}
+
+export interface ExamAttemptRecord {
+  id: string;
+  examId: string;
+  studentName: string;
+  rollNumber: string;
+  phoneNumber: string;
+  status: AttemptStatus;
+  startedAt: string | null;
+  expiresAt: string | null;
+  submittedAt: string | null;
+  lastHeartbeatAt: string | null;
+  cameraStatus: CameraStatus;
+  violationCount: number;
+  mcqScore: number;
+  descriptiveScore: number;
+  totalScore: number;
+  evaluationStatus: ExamEvaluationStatus;
+  terminationReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ExamResponseRecord {
+  id: string;
+  attemptId: string;
+  examId: string;
+  questionId: string;
+  questionType: QuestionType;
+  selectedOption: string | null;
+  writtenAnswer: string | null;
+  maxMarks: number;
+  autoMcqMarks: number | null;
+  awardedMarks: number | null;
+  teacherFeedback: string | null;
+  updatedAt: string;
+}
+
+export interface ExamEventRecord {
+  id: string;
+  examId: string;
+  attemptId: string | null;
+  actorType: "student" | "teacher" | "system";
+  eventType: string;
+  violationNumber: number;
+  metadata: Record<string, unknown>;
   createdAt: string;
 }

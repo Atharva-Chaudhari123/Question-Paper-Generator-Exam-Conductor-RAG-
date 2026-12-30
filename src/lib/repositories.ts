@@ -63,7 +63,7 @@ function mapPaperRow(row: Record<string, unknown>): QuestionPaperRecord {
 export async function logActivity(params: {
   teacherId: string;
   action: string;
-  entityType: "document" | "paper" | "profile";
+  entityType: ActivityLogRecord["entityType"];
   entityId: string;
   summary: string;
 }): Promise<void> {

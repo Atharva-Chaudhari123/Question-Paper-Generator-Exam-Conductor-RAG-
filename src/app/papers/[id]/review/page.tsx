@@ -10,6 +10,7 @@ import {
   Edit3,
   Eye,
   FileDown,
+  PlayCircle,
   RefreshCw,
   ShieldCheck,
   Trash2,
@@ -354,6 +355,13 @@ export default function PaperReviewPage({
               Approved
             </div>
           )}
+          <Link
+            href={`/exams/new?paperId=${id}`}
+            className="inline-flex items-center gap-2 rounded-2xl bg-[#1769F5] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-blue-700"
+          >
+            <PlayCircle className="h-4 w-4" />
+            Conduct Exam
+          </Link>
         </div>
       </div>
 

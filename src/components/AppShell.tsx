@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   BookOpen,
+  ClipboardCheck,
   FileCheck2,
   Files,
   LayoutDashboard,
@@ -16,12 +17,13 @@ import {
   X,
 } from "lucide-react";
 
-const AUTH_ROUTES = ["/login", "/register", "/forgot-password", "/flow"];
+const AUTH_ROUTES = ["/login", "/register", "/forgot-password", "/flow", "/exam"];
 
 const NAV_ITEMS = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/generator", label: "Question Paper Generator", icon: Wand2 },
   { href: "/papers", label: "My Question Papers", icon: FileCheck2 },
+  { href: "/exams", label: "Examinations", icon: ClipboardCheck },
   { href: "/materials", label: "Study Materials", icon: BookOpen },
   { href: "/settings", label: "Profile & Settings", icon: Settings },
 ];

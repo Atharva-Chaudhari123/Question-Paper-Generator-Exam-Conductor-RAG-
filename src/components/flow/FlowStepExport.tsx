@@ -9,6 +9,7 @@ import {
   Eye,
   FileDown,
   LayoutDashboard,
+  PlayCircle,
   RotateCcw,
   Sparkles,
 } from "lucide-react";
@@ -145,6 +146,13 @@ export function FlowStepExport({
             >
               <RotateCcw className="h-3.5 w-3.5" /> Create Another Paper
             </button>
+
+            <Link
+              href={`/exams/new?paperId=${paperRecord.id}`}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#1769F5] px-3.5 py-1.5 font-semibold text-white hover:bg-blue-500"
+            >
+              <PlayCircle className="h-3.5 w-3.5" /> Conduct Exam
+            </Link>
 
             <Link
               href="/"
