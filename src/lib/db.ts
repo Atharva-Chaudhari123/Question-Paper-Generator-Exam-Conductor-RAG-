@@ -51,7 +51,7 @@ export function isTransientDbError(error: unknown): boolean {
     .filter(Boolean)
     .join(" ");
 
-  return /ENOTFOUND|EAI_AGAIN|ECONNRESET|ETIMEDOUT|ECONNREFUSED|UND_ERR_CONNECT_TIMEOUT|fetch failed|502|503|504|temporarily unavailable|socket hang up/i.test(
+  return /ENOTFOUND|EAI_AGAIN|ECONNRESET|ETIMEDOUT|ECONNREFUSED|UND_ERR_CONNECT_TIMEOUT|UND_ERR_SOCKET|SocketError|other side closed|terminated|fetch failed|502|503|504|temporarily unavailable|socket hang up/i.test(
     combined
   );
 }

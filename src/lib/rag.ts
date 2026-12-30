@@ -142,7 +142,8 @@ export async function ensureMissingEmbeddings(
   if (documentIds && documentIds.length > 0) {
     rows = await query<{ id: string; content: string }>(
       `SELECT id, content FROM document_chunks
-       WHERE teacher_id = $1 AND document_id = ANY($2::text[]) AND embedding_json IS NULL`,
+       WHERE teacher_id = $1 AND document_id = ANY($2::text[]) AND embedding_json IS NULL
+       LIMIT 60`,
       [teacherId, documentIds]
     );
     totalCountRow = await queryOne<{ total: number | string }>(
@@ -153,7 +154,8 @@ export async function ensureMissingEmbeddings(
   } else {
     rows = await query<{ id: string; content: string }>(
       `SELECT id, content FROM document_chunks
-       WHERE teacher_id = $1 AND embedding_json IS NULL`,
+       WHERE teacher_id = $1 AND embedding_json IS NULL
+       LIMIT 60`,
       [teacherId]
     );
     totalCountRow = await queryOne<{ total: number | string }>(
@@ -167,7 +169,9 @@ export async function ensureMissingEmbeddings(
     return { embeddedNow: 0, totalChunks };
   }
 
-  const vectors = await embedTexts(rows.map((r) => r.content));
+  const vectors = await embedTexts(rows.map((r) => r.content), {
+    maxWaitMs: 12000,
+  });
   const statements: Array<{ text: string; params?: unknown[] }> = [];
 
   rows.forEach((row, idx) => {
@@ -181,7 +185,9 @@ export async function ensureMissingEmbeddings(
   });
 
   if (statements.length > 0) {
-    await runInTransaction(statements);
+    for (let i = 0; i < statements.length; i += 25) {
+      await runInTransaction(statements.slice(i, i + 25));
+    }
   }
 
   return { embeddedNow: statements.length, totalChunks };

@@ -110,26 +110,74 @@ export async function getDocumentById(
 
 export async function getChunksForDocuments(
   teacherId: string,
-  documentIds?: string[]
+  documentIds?: string[],
+  options?: { includeEmbeddings?: boolean }
 ): Promise<Array<DocumentChunk & { documentTitle: string }>> {
-  const rows =
-    documentIds && documentIds.length > 0
-      ? await query<Record<string, unknown>>(
-          `SELECT dc.*, d.title as document_title
-           FROM document_chunks dc
-           JOIN documents d ON d.id = dc.document_id
-           WHERE dc.teacher_id = $1 AND dc.document_id = ANY($2::text[]) AND d.status = 'Processed'
-           ORDER BY dc.document_id, dc.chunk_index`,
-          [teacherId, documentIds]
-        )
-      : await query<Record<string, unknown>>(
-          `SELECT dc.*, d.title as document_title
-           FROM document_chunks dc
-           JOIN documents d ON d.id = dc.document_id
-           WHERE dc.teacher_id = $1 AND d.status = 'Processed'
-           ORDER BY dc.document_id, dc.chunk_index`,
-          [teacherId]
-        );
+  const includeEmbeddings = options?.includeEmbeddings !== false;
+  const hasDocFilter = Boolean(documentIds && documentIds.length > 0);
+  const baseWhere = hasDocFilter
+    ? "dc.teacher_id = $1 AND dc.document_id = ANY($2::text[]) AND d.status = 'Processed'"
+    : "dc.teacher_id = $1 AND d.status = 'Processed'";
+  const baseParams: unknown[] = hasDocFilter ? [teacherId, documentIds] : [teacherId];
+
+  const selectColumns = includeEmbeddings
+    ? "dc.id, dc.document_id, dc.teacher_id, dc.chunk_index, dc.content, dc.unit_hint, dc.token_count, dc.keywords_json, dc.embedding_json, d.title as document_title"
+    : "dc.id, dc.document_id, dc.teacher_id, dc.chunk_index, dc.content, dc.unit_hint, dc.token_count, dc.keywords_json, (dc.embedding_json IS NOT NULL) as has_embedding, d.title as document_title";
+
+  let rows: Record<string, unknown>[] = [];
+
+  if (!includeEmbeddings) {
+    rows = await query<Record<string, unknown>>(
+      `SELECT ${selectColumns}
+       FROM document_chunks dc
+       JOIN documents d ON d.id = dc.document_id
+       WHERE ${baseWhere}
+       ORDER BY dc.document_id, dc.chunk_index, dc.id`,
+      baseParams
+    );
+  } else {
+    // Paginate vector payloads so a single Neon HTTP response never exceeds socket/timeout limits.
+    const countRows = await query<{ total: number | string }>(
+      `SELECT COUNT(*)::int as total
+       FROM document_chunks dc
+       JOIN documents d ON d.id = dc.document_id
+       WHERE ${baseWhere}`,
+      baseParams
+    );
+    const total = Number(countRows[0]?.total ?? 0);
+    if (total === 0) {
+      return [];
+    }
+
+    const PAGE_SIZE = 40;
+    const offsets: number[] = [];
+    for (let offset = 0; offset < total; offset += PAGE_SIZE) {
+      offsets.push(offset);
+    }
+
+    const CONCURRENCY = 2;
+    for (let i = 0; i < offsets.length; i += CONCURRENCY) {
+      const slice = offsets.slice(i, i + CONCURRENCY);
+      const batch = await Promise.all(
+        slice.map((offset) => {
+          const limitIdx = baseParams.length + 1;
+          const offsetIdx = baseParams.length + 2;
+          return query<Record<string, unknown>>(
+            `SELECT ${selectColumns}
+             FROM document_chunks dc
+             JOIN documents d ON d.id = dc.document_id
+             WHERE ${baseWhere}
+             ORDER BY dc.document_id, dc.chunk_index, dc.id
+             LIMIT $${limitIdx} OFFSET $${offsetIdx}`,
+            [...baseParams, PAGE_SIZE, offset]
+          );
+        })
+      );
+      for (const pageRows of batch) {
+        rows.push(...pageRows);
+      }
+    }
+  }
 
   return rows.map((r) => ({
     id: String(r.id),
@@ -139,7 +187,13 @@ export async function getChunksForDocuments(
     content: String(r.content),
     unitHint: r.unit_hint ? String(r.unit_hint) : null,
     tokenCount: Number(r.token_count),
-    embedding: r.embedding_json ? JSON.parse(String(r.embedding_json)) : null,
+    embedding: includeEmbeddings
+      ? r.embedding_json
+        ? JSON.parse(String(r.embedding_json))
+        : null
+      : r.has_embedding
+        ? [1]
+        : null,
     keywords: JSON.parse(String(r.keywords_json || "[]")),
     documentTitle: String(r.document_title),
   }));

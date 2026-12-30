@@ -24,7 +24,9 @@ export async function GET(
     if (!document) {
       return NextResponse.json({ error: "Document not found." }, { status: 404 });
     }
-    const chunks = (await getChunksForDocuments(teacherId, [id])).map((c) => ({
+    const chunks = (
+      await getChunksForDocuments(teacherId, [id], { includeEmbeddings: false })
+    ).map((c) => ({
       id: c.id,
       chunkIndex: c.chunkIndex,
       unitHint: c.unitHint,

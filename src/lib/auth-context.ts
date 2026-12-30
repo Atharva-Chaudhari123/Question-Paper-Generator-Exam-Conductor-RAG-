@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "./auth";
-import { queryOne } from "./db";
+import { isTransientDbError, queryOne } from "./db";
 import { runWithGeminiKey } from "./gemini";
 import { getTeacherGeminiKey, maskApiKey } from "./repositories";
 import { seedDatabaseIfEmpty } from "./seed";
@@ -118,5 +118,14 @@ export function apiErrorResponse(
     return NextResponse.json({ error: error.message }, { status: 401 });
   }
   console.error(logTag, error);
+  if (isTransientDbError(error)) {
+    return NextResponse.json(
+      {
+        error:
+          "Database connection was interrupted while fetching study materials. Please try again.",
+      },
+      { status: 503 }
+    );
+  }
   return NextResponse.json({ error: fallbackMessage }, { status: 500 });
 }
